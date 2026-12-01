@@ -8,8 +8,9 @@
 //     Q_EXIT     1 0 0     Q_DENIED   0 1 1     Q_CONTINUE 1 1 1
 //
 //   Q_REQUEST is answered in one cycle (after the QREQn synchronizer):
-//     accept (QACCEPTn 1 -> 0) when the IP has been quiescent for at least
-//     IDLE_CYC consecutive cycles, otherwise deny (QDENY 0 -> 1).
+//     accept (QACCEPTn 1 -> 0) when the IP has been quiescent for 3
+//     consecutive cycles (this one and the 2 before), otherwise deny
+//     (QDENY 0 -> 1).
 //   Q_EXIT    : QACCEPTn 0 -> 1 once QREQn = 1 is seen.
 //   Q_CONTINUE: QDENY    1 -> 0 once QREQn = 1 is seen.
 //
@@ -19,8 +20,7 @@
 //   QACCEPTn and QDENY come straight from flops.
 //-----------------------------------------------------------------------------
 module i2c_qch #(
-  parameter logic QREQN_RST = 1'b1,
-  parameter int   IDLE_CYC  = 2          // >= 1
+  parameter logic QREQN_RST = 1'b1
 ) (
   input  logic clk,
   input  logic rst_n,
@@ -30,10 +30,6 @@ module i2c_qch #(
   output logic qdeny_o,
   output logic run            // QACCEPTn = 1: Q_RUN / Q_REQUEST / Q_DENIED / Q_CONTINUE
 );
-
-  if (IDLE_CYC < 1) begin : g_bad_idle
-    $fatal(1, "i2c_qch: IDLE_CYC must be >= 1");
-  end
 
   //---------------------------------------------------------------------------
   // QREQn synchronizer
@@ -52,22 +48,23 @@ module i2c_qch #(
   end
 
   //---------------------------------------------------------------------------
-  // Quiescence counter: saturates at IDLE_CYC, cleared by any busy cycle.
-  //   Guarantees that the flops one or two stages behind the core state
-  //   (INTR_STAT -> irq_*, debug_*, pad output flops) have settled before the
-  //   clock may be stopped.
+  // Quiescence history: idle in the two previous cycles.
+  //   An interrupt event is raised at the latest in the first idle cycle e
+  //   (e.g. stop_det / BUS_ERR when bus_busy was already cleared by the
+  //   bus-idle detection); it reaches INTR_STAT at edge e+1 and irq_* /
+  //   debug_* at edge e+2. Accepting only after 3 idle cycles puts the accept
+  //   edge at e+3 or later: every output has settled even if the clock
+  //   controller stops PCLK right after the accept edge (2 cycles needed,
+  //   1 cycle margin).
   //---------------------------------------------------------------------------
-  localparam int CW = $clog2(IDLE_CYC + 1);
+  logic [1:0] r_idle_d;       // {idle 2 cycles ago, idle 1 cycle ago}
+  logic       quiet;
 
-  logic [CW-1:0] r_idle_cnt;
-  logic          quiet;
+  assign quiet = idle & r_idle_d[1] & r_idle_d[0];
 
-  assign quiet = idle & (r_idle_cnt == CW'(IDLE_CYC));
-
-  always_ff @(posedge clk or negedge rst_n) begin : p_idle_cnt
-    if (!rst_n)                          r_idle_cnt <= '0;
-    else if (!idle)                      r_idle_cnt <= '0;
-    else if (r_idle_cnt != CW'(IDLE_CYC)) r_idle_cnt <= r_idle_cnt + 1'b1;
+  always_ff @(posedge clk or negedge rst_n) begin : p_idle_d
+    if (!rst_n) r_idle_d <= 2'b00;
+    else        r_idle_d <= {r_idle_d[0], idle};
   end
 
   //---------------------------------------------------------------------------

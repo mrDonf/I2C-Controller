@@ -25,6 +25,7 @@ module i2c_bus_mon (
   output logic        stop_det,       // 1-cycle pulse
   output logic        bus_busy,
   output logic        bus_free,
+  output logic        idle,           // nothing to track: disabled, or bus idle with SCL = SDA = 1
   output logic        hs_active,
   output logic        hs_det,         // 1-cycle pulse
   output logic        bus_err,        // 1-cycle pulse
@@ -88,6 +89,10 @@ module i2c_bus_mon (
 
   assign bus_busy = r_busy;
   assign bus_free = ~r_busy & r_tbuf_done;
+
+  // quiescent (Q-Channel, spec 4.12.1 Q5); r_en_d covers the enable cycle
+  // before r_busy is set
+  assign idle     = ~en | (r_en_d & ~r_busy & scl_f & sda_f);
 
   //---------------------------------------------------------------------------
   // Bit counter and bus error

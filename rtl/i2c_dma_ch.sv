@@ -51,6 +51,7 @@ module i2c_dma_ch
   output logic       done,       // 1-cycle pulse: DMA operation finished
   output logic       deny,       // 1-cycle pulse: request denied
   output logic       end_ev,     // 1-cycle pulse: end event from the DMAC
+  output logic       idle,       // both handshakes idle (Q-Channel, spec 4.12.1 Q2)
   output dma_state_t state       // 0 IDLE, 1 REQ, 2 ACK
 );
 
@@ -162,5 +163,6 @@ module i2c_dma_ch
   assign req_type_o = r_req_type;
   assign end_ack_o  = r_end_ack;
   assign state      = r_state;
+  assign idle       = (r_state == D_IDLE) & ~end_req_i & ~r_end_ack;
 
 endmodule

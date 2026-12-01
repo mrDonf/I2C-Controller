@@ -72,6 +72,7 @@ module i2c_ctrl
   output logic             owner,
   output logic             busclr_active,
   output logic             hold,
+  output logic             idle,       // nothing to do: C_IDLE, no ABORT / BUSCLR / command pending
   // handshakes to CSR
   output logic             abort_clr,
   output logic             busclr_clr,
@@ -643,6 +644,11 @@ module i2c_ctrl
   assign owner         = own_bus;
   assign busclr_active = busclr;
   assign hold          = st_low & (r_action == N_WAIT) & own_bus;
+
+  // quiescent (Q-Channel, spec 4.12.1 Q3/Q4/Q5): every bus phase, bus clear
+  // and the wait for a free bus are states other than C_IDLE; in C_IDLE a
+  // pending request would leave C_IDLE (or be cleared) in the next cycle
+  assign idle = st_idle & ~abort_req & ~busclr_req & ~(en & ctrl_en & ~cmd_empty);
 
   // Hs-mode current-source pull-up: only while this controller has released
   // SCL; on the first rising edge after Sr / ACK wait until SCL is high.

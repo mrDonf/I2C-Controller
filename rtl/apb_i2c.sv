@@ -125,6 +125,7 @@ module apb_i2c
   logic        scl_rise, scl_fall, sda_rise, sda_fall;
   logic        start_det, stop_det, bus_busy, bus_free, hs_active, hs_det;
   logic        bus_err, scl_tout;
+  logic        bus_idle;
 
   // controller
   logic        ctrl_cmd_flush;
@@ -132,6 +133,7 @@ module apb_i2c
   logic        ctrl_abort_clr, ctrl_busclr_clr;
   logic        ctrl_ev_cmpl, ctrl_ev_nack, ctrl_ev_arb, ctrl_ev_cmderr, ctrl_ev_stall;
   logic        ctrl_ev_bcdone;
+  logic        ctrl_idle;
   logic [6:0]  ctrl_cstat_set;
 
   // target
@@ -142,7 +144,7 @@ module apb_i2c
 
   // DMA
   logic [5:0]  dma_avail, dma_lpos;
-  logic        dma_done, dma_deny, dma_end_ev;
+  logic        dma_done, dma_deny, dma_end_ev, dma_idle;
   dma_state_t  dma_state;
 
   // misc
@@ -358,6 +360,7 @@ module apb_i2c
     .stop_det      (stop_det),
     .bus_busy      (bus_busy),
     .bus_free      (bus_free),
+    .idle          (bus_idle),
     .hs_active     (hs_active),
     .hs_det        (hs_det),
     .bus_err       (bus_err),
@@ -399,6 +402,7 @@ module apb_i2c
     .owner         (ctrl_owner),
     .busclr_active (ctrl_busclr),
     .hold          (ctrl_hold),
+    .idle          (ctrl_idle),
     .abort_clr     (ctrl_abort_clr),
     .busclr_clr    (ctrl_busclr_clr),
     .ev_cmpl       (ctrl_ev_cmpl),
@@ -518,6 +522,7 @@ module apb_i2c
     .done       (dma_done),
     .deny       (dma_deny),
     .end_ev     (dma_end_ev),
+    .idle       (dma_idle),
     .state      (dma_state)
   );
 
@@ -577,16 +582,16 @@ module apb_i2c
 
   //---------------------------------------------------------------------------
   // Arm LPI Q-Channel (spec 3.8, 4.12)
-  //   Quiescent: no APB access, DMA handshakes idle, no pending ABORT/BUSCLR,
-  //   controller / target not active or holding, and - when CTRL.EN = 1 -
-  //   bus idle with both filtered lines high and no command waiting for an
-  //   enabled controller. Nothing then changes until an APB access, a DMAC
-  //   handshake or bus activity, all of which drive QACTIVE.
+  //   Quiescent (spec 4.12.1): every block reports its own idle condition
+  //     dma_idle  : request and end handshakes idle               (Q2)
+  //     ctrl_idle : C_IDLE, no ABORT / BUSCLR / command pending   (Q3, Q4)
+  //     bus_idle  : CTRL.EN = 0, or bus not busy, SCL = SDA = 1   (Q5)
+  //     tgt_active: target addressed (also covers TGT_HOLD)       (Q4)
+  //   plus no APB access (Q1, PSEL at the u_qch input). Nothing then changes
+  //   until an APB access, a DMAC handshake or bus activity, all of which
+  //   drive QACTIVE.
   //---------------------------------------------------------------------------
-  assign qch_idle = (dma_state == D_IDLE) & ~dma_end_req_i & ~dma_end_ack_o &
-                    ~abort_req & ~busclr_req &
-                    ~ctrl_owner & ~ctrl_busclr & ~ctrl_hold & ~tgt_active & ~tgt_hold &
-                    (~core_en | (~bus_busy & scl_f & sda_f & (~cfg_ctrl_en | cmd_empty)));
+  assign qch_idle = dma_idle & ctrl_idle & bus_idle & ~tgt_active;
 
   i2c_qch #(.QREQN_RST(QREQN_RST)) u_qch (
     .clk        (PCLK),
@@ -605,12 +610,12 @@ module apb_i2c
 
   // QACTIVE: registered "busy" plus the sources that must be seen while PCLK
   // is stopped (no further clock edge needed):
-  //   - APB select, DMAC end request (asynchronous wake)
-  //   - DMA request / end acknowledge flops: the only state that can leave
-  //     idle by itself (DMA_CTRL.EN = 1 issues a request) on the accept edge
+  //   - PSEL: APB access (asynchronous wake)
+  //   - ~dma_idle: DMAC end request (asynchronous wake), and the DMA channel
+  //     flops - the only state that can leave idle by itself (DMA_CTRL.EN = 1
+  //     issues a request) on the accept edge
   //   - while the channel is not running with CTRL.EN = 1: any bus line low
   //     (a START or other bus activity to be tracked by the bus monitor)
-  assign QACTIVE = r_qch_busy | PSEL | dma_end_req_i | dma_req_o | dma_end_ack_o |
-                   (cfg_en & ~qch_run & ~(scl_i & sda_i));
+  assign QACTIVE = r_qch_busy | PSEL | ~dma_idle | (cfg_en & ~qch_run & ~(scl_i & sda_i));
 
 endmodule
