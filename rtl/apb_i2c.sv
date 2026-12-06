@@ -153,7 +153,6 @@ module apb_i2c
   logic        scl_oe_nxt, sda_oe_nxt, cs_en_nxt;
 
   // Q-Channel
-  logic        qch_run;         // QACCEPTn = 1
   logic        qch_idle;        // core quiescent (APB access not included)
   logic        r_qch_busy;
   logic        apb_penable;
@@ -168,8 +167,8 @@ module apb_i2c
   //   Transfers complete only while the Q-Channel is not stopped: PREADY =
   //   QACCEPTn, and the access strobe seen by the register file is qualified
   //   by it so that a stretched access phase acts exactly once.
-  assign PREADY      = qch_run;
-  assign apb_penable = PENABLE & qch_run;
+  assign PREADY      = QACCEPTn;
+  assign apb_penable = PENABLE & QACCEPTn;
 
   i2c_regs #(
     .FIFO_DEPTH (FIFO_DEPTH),
@@ -599,8 +598,7 @@ module apb_i2c
     .qreqn_i    (QREQn),
     .idle       (qch_idle & ~PSEL),
     .qacceptn_o (QACCEPTn),
-    .qdeny_o    (QDENY),
-    .run        (qch_run)
+    .qdeny_o    (QDENY)
   );
 
   always_ff @(posedge PCLK or negedge PRESETn) begin : p_qch_busy
@@ -616,6 +614,6 @@ module apb_i2c
   //     issues a request) on the accept edge
   //   - while the channel is not running with CTRL.EN = 1: any bus line low
   //     (a START or other bus activity to be tracked by the bus monitor)
-  assign QACTIVE = r_qch_busy | PSEL | ~dma_idle | (cfg_en & ~qch_run & ~(scl_i & sda_i));
+  assign QACTIVE = r_qch_busy | PSEL | ~dma_idle | (cfg_en & ~QACCEPTn & ~(scl_i & sda_i));
 
 endmodule

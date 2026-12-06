@@ -27,8 +27,7 @@ module i2c_qch #(
   input  logic qreqn_i,       // asynchronous
   input  logic idle,          // IP quiescent this cycle (synchronous)
   output logic qacceptn_o,
-  output logic qdeny_o,
-  output logic run            // QACCEPTn = 1: Q_RUN / Q_REQUEST / Q_DENIED / Q_CONTINUE
+  output logic qdeny_o
 );
 
   //---------------------------------------------------------------------------
@@ -98,6 +97,5 @@ module i2c_qch #(
 
   assign qacceptn_o = r_qacceptn;
   assign qdeny_o    = r_qdeny;
-  assign run        = r_qacceptn;
 
 endmodule
