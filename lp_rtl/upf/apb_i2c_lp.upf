@@ -1,0 +1,160 @@
+#------------------------------------------------------------------------------
+# apb_i2c_lp.upf - power intent of the low-power apb_i2c (IEEE 1801-2015)
+#
+#   Use with the RTL built with PG_EN = 1. With PG_EN = 0 the design has one
+#   supply; only the always-on domain part of this file applies (or no UPF).
+#
+#   Domains
+#     PD_AON  : top level (register file, filters, bus monitor, DMA channel,
+#               Q-Channel, power sequencers u_pmu_ctrl / u_pmu_tgt, output and
+#               status flops)                                   supply VDD
+#     PD_CTRL : u_ctrl_dom (controller, CMD FIFO, CRX FIFO)    supply VDD_CTRL
+#     PD_TGT  : u_tgt_dom  (target, TTX FIFO, TRX FIFO)         supply VDD_TGT
+#     VDD_CTRL / VDD_TGT are switched from VDD by header switches controlled
+#     by the sequencers (ctrl_sw_on / tgt_sw_on, active high = on).
+#
+#   Isolation : every output of PD_CTRL / PD_TGT clamps to 0 (all boundary
+#               signals are "inactive 0" by construction), placed in the
+#               parent (always-on) and enabled by ctrl_iso / tgt_iso.
+#   Retention : none. A domain is switched off only in a state that its reset
+#               state reproduces at its ports (FSM idle at its fixed point,
+#               FIFOs empty); the state that must survive (TSTAT, first-byte
+#               history of the target, configuration) is in PD_AON.
+#   Level shifters : none (single voltage, VDD_CTRL / VDD_TGT = VDD).
+#
+#   Sequence (i2c_pmu): iso on -> reset + clock off -> switch off ... switch
+#   on -> (PWRUP cycles) -> reset release + clock on -> iso off.
+#------------------------------------------------------------------------------
+upf_version 3.0
+
+set_design_top apb_i2c
+set_scope .
+
+# Nominal supply voltage (V): adapt to the PDK (sky130 1.8, gf180 3.3/5.0,
+# ihp-sg13g2 1.2)
+set VNOM 1.8
+
+#------------------------------------------------------------------------------
+# Supply network
+#------------------------------------------------------------------------------
+create_supply_port VDD -direction in
+create_supply_port VSS -direction in
+
+create_supply_net  VDD
+create_supply_net  VSS
+create_supply_net  VDD_CTRL
+create_supply_net  VDD_TGT
+
+connect_supply_net VDD -ports VDD
+connect_supply_net VSS -ports VSS
+
+create_supply_set SS_AON  -function {power VDD}      -function {ground VSS}
+create_supply_set SS_CTRL -function {power VDD_CTRL} -function {ground VSS}
+create_supply_set SS_TGT  -function {power VDD_TGT}  -function {ground VSS}
+
+#------------------------------------------------------------------------------
+# Power domains
+#------------------------------------------------------------------------------
+create_power_domain PD_AON  -include_scope       -supply {primary SS_AON}
+create_power_domain PD_CTRL -elements {u_ctrl_dom} -supply {primary SS_CTRL}
+create_power_domain PD_TGT  -elements {u_tgt_dom}  -supply {primary SS_TGT}
+
+# always-on supply available in the switchable domains (isolation is in the
+# parent, so this is only needed by switch cells placed in the domains)
+associate_supply_set SS_AON -handle PD_CTRL.default_isolation
+associate_supply_set SS_AON -handle PD_TGT.default_isolation
+
+#------------------------------------------------------------------------------
+# Power switches (header, active-high enable from the sequencers)
+#------------------------------------------------------------------------------
+create_power_switch SW_CTRL -domain PD_CTRL \
+  -input_supply_port  {vin  VDD} \
+  -output_supply_port {vout VDD_CTRL} \
+  -control_port       {en   ctrl_sw_on} \
+  -on_state           {on_s  vin {en}} \
+  -off_state          {off_s {!en}}
+
+create_power_switch SW_TGT -domain PD_TGT \
+  -input_supply_port  {vin  VDD} \
+  -output_supply_port {vout VDD_TGT} \
+  -control_port       {en   tgt_sw_on} \
+  -on_state           {on_s  vin {en}} \
+  -off_state          {off_s {!en}}
+
+#------------------------------------------------------------------------------
+# Isolation (clamp 0, in the always-on parent)
+#------------------------------------------------------------------------------
+set_isolation ISO_CTRL -domain PD_CTRL \
+  -applies_to outputs \
+  -clamp_value 0 \
+  -isolation_signal ctrl_iso -isolation_sense high \
+  -isolation_supply SS_AON \
+  -location parent
+
+set_isolation ISO_TGT -domain PD_TGT \
+  -applies_to outputs \
+  -clamp_value 0 \
+  -isolation_signal tgt_iso -isolation_sense high \
+  -isolation_supply SS_AON \
+  -location parent
+
+# Inputs of PD_CTRL / PD_TGT are driven from PD_AON (always valid): no input
+# isolation. PD_CTRL -> PD_TGT (controller "owner" to the target) passes
+# through ISO_CTRL in the parent.
+
+# Library mapping (example: sky130 low-power isolation cell, X = A & !SLEEP)
+# use_interface_cell ISO_CTRL_C -domain PD_CTRL -strategy ISO_CTRL \
+#   -lib_cells {sky130_fd_sc_hd__lpflow_inputiso0p_1}
+# use_interface_cell ISO_TGT_C  -domain PD_TGT  -strategy ISO_TGT  \
+#   -lib_cells {sky130_fd_sc_hd__lpflow_inputiso0p_1}
+
+#------------------------------------------------------------------------------
+# Power states
+#------------------------------------------------------------------------------
+add_power_state SS_AON \
+  -state ON  {-supply_expr {power == {FULL_ON $VNOM} && ground == {FULL_ON 0.0}}}
+
+add_power_state SS_CTRL \
+  -state ON  {-supply_expr {power == {FULL_ON $VNOM} && ground == {FULL_ON 0.0}}} \
+  -state OFF {-supply_expr {power == OFF && ground == {FULL_ON 0.0}} -simstate CORRUPT}
+
+add_power_state SS_TGT \
+  -state ON  {-supply_expr {power == {FULL_ON $VNOM} && ground == {FULL_ON 0.0}}} \
+  -state OFF {-supply_expr {power == OFF && ground == {FULL_ON 0.0}} -simstate CORRUPT}
+
+add_power_state PD_CTRL \
+  -state UP   {-logic_expr {SS_CTRL == ON}} \
+  -state DOWN {-logic_expr {SS_CTRL == OFF}}
+
+add_power_state PD_TGT \
+  -state UP   {-logic_expr {SS_TGT == ON}} \
+  -state DOWN {-logic_expr {SS_TGT == OFF}}
+
+# System power states of the IP
+#   ALL_ON    controller and target working (or enabled, data in FIFOs)
+#   CTRL_ONLY controller transfer in progress / CMD or CRX data pending,
+#             target disabled and drained
+#   TGT_ONLY  target enabled (CTRL.EN & TGT_EN) or TTX / TRX data pending,
+#             no controller command pending
+#   CORE_OFF  IP idle or disabled: only the register file and the bus
+#             monitor are powered (wake-up by an APB access)
+#   Each of them combines with the Q-Channel clock state RUN / STOPPED
+#   (PCLK gated by the clock controller; QACCEPTn = 0).
+add_power_state PD_AON \
+  -state ALL_ON    {-logic_expr {SS_AON == ON && PD_CTRL == UP   && PD_TGT == UP}} \
+  -state CTRL_ONLY {-logic_expr {SS_AON == ON && PD_CTRL == UP   && PD_TGT == DOWN}} \
+  -state TGT_ONLY  {-logic_expr {SS_AON == ON && PD_CTRL == DOWN && PD_TGT == UP}} \
+  -state CORE_OFF  {-logic_expr {SS_AON == ON && PD_CTRL == DOWN && PD_TGT == DOWN}}
+
+#------------------------------------------------------------------------------
+# Legacy power state table (UPF 1.0 style, for tools without add_power_state
+# on supply sets)
+#------------------------------------------------------------------------------
+# add_port_state VDD          -state {ON $VNOM}
+# add_port_state SW_CTRL/vout -state {ON $VNOM} -state {OFF off}
+# add_port_state SW_TGT/vout  -state {ON $VNOM} -state {OFF off}
+# create_pst I2C_PST -supplies {VDD VDD_CTRL VDD_TGT}
+# add_pst_state ALL_ON    -pst I2C_PST -state {ON ON  ON}
+# add_pst_state CTRL_ONLY -pst I2C_PST -state {ON ON  OFF}
+# add_pst_state TGT_ONLY  -pst I2C_PST -state {ON OFF ON}
+# add_pst_state CORE_OFF  -pst I2C_PST -state {ON OFF OFF}

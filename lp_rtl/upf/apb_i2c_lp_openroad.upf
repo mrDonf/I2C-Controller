@@ -1,0 +1,53 @@
+#------------------------------------------------------------------------------
+# apb_i2c_lp_openroad.upf - OpenROAD subset of apb_i2c_lp.upf
+#
+#   OpenROAD (read_upf) implements a subset of IEEE 1801: power domains,
+#   power switches, isolation strategies and their cells, domain areas.
+#   Supply sets / power states of the full file are not read. Use after
+#   synthesis of the RTL with PG_EN = 1, hierarchy of u_ctrl_dom, u_tgt_dom
+#   kept (keep_hierarchy) and the nets ctrl_iso / tgt_iso / ctrl_sw_on /
+#   tgt_sw_on kept (keep attribute in apb_i2c.sv).
+#
+#   In ORFS:  read_upf -file apb_i2c_lp_openroad.upf  (after read_def /
+#   link), then the isolation cells are inserted and the domains get their
+#   own regions; the switch cells and the VDD_CTRL / VDD_TGT rails need a
+#   PDN script with one grid per domain (pdngen: define_pdn_grid -voltage_
+#   domains ...).
+#------------------------------------------------------------------------------
+upf_version 2.0
+set_scope /
+
+create_power_domain PD_AON
+create_power_domain PD_CTRL -elements {u_ctrl_dom}
+create_power_domain PD_TGT  -elements {u_tgt_dom}
+
+create_power_switch SW_CTRL -domain PD_CTRL \
+  -output_supply_port {vout VDD_CTRL} \
+  -input_supply_port  {vin VDD} \
+  -control_port       {en ctrl_sw_on} \
+  -on_state           {on_s vin {en}}
+
+create_power_switch SW_TGT -domain PD_TGT \
+  -output_supply_port {vout VDD_TGT} \
+  -input_supply_port  {vin VDD} \
+  -control_port       {en tgt_sw_on} \
+  -on_state           {on_s vin {en}}
+
+set_isolation ISO_CTRL -domain PD_CTRL -applies_to outputs -clamp_value 0 \
+  -isolation_signal ctrl_iso -isolation_sense high -location parent
+set_isolation ISO_TGT  -domain PD_TGT  -applies_to outputs -clamp_value 0 \
+  -isolation_signal tgt_iso  -isolation_sense high -location parent
+
+# sky130: X = A & !SLEEP (clamp 0, sense high). gf180mcu / ihp-sg13g2 have no
+# dedicated isolation cell: use an AND2 with an inverted enable (and2b) or
+# synthesise the RTL with +define+LP_RTL_ISO.
+use_interface_cell ISO_CTRL_C -domain PD_CTRL -strategy ISO_CTRL \
+  -lib_cells {sky130_fd_sc_hd__lpflow_inputiso0p_1}
+use_interface_cell ISO_TGT_C  -domain PD_TGT  -strategy ISO_TGT \
+  -lib_cells {sky130_fd_sc_hd__lpflow_inputiso0p_1}
+
+# Placement regions (um, lower-left x y, upper-right x y): adapt to the
+# floorplan. Rough cell-area split at FIFO_DEPTH 16: PD_AON ~45 %, PD_CTRL
+# ~30 %, PD_TGT ~25 %.
+# set_domain_area PD_CTRL -area {20 20 120 100}
+# set_domain_area PD_TGT  -area {140 20 240 100}
