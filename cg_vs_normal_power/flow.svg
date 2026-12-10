@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="960" viewBox="0 0 1000 960" font-family="Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#000"/>
+    </marker>
+    <style>
+      .step { fill: #fff; stroke: #000; stroke-width: 1.8; }
+      .data { fill: #fff; stroke: #000; stroke-width: 1.2; }
+      .grp  { fill: none; stroke: #000; stroke-width: 1; stroke-dasharray: 5 4; }
+      .wire { stroke: #000; stroke-width: 1.5; fill: none; marker-end: url(#arr); }
+      .ti   { font-size: 15px; font-weight: bold; text-anchor: middle; }
+      .su   { font-size: 12.5px; text-anchor: middle; }
+      .gl   { font-size: 11.5px; font-weight: bold; letter-spacing: 1px; }
+      .gt   { font-size: 11.5px; }
+      .h1   { font-size: 21px; font-weight: bold; text-anchor: middle; }
+      .h2   { font-size: 13px; font-style: italic; text-anchor: middle; }
+      .lg   { font-size: 12.5px; }
+    </style>
+  </defs>
+  <rect width="1000" height="960" fill="#fff"/>
+
+  <text class="h1" x="500" y="36">Power-measurement flow</text>
+  <text class="h2" x="500" y="58">Same settings, stimulus and scripts for every build: only the RTL differs</text>
+
+  <!-- legend -->
+  <rect class="step" x="640" y="108" width="40" height="24"/>
+  <text class="lg" x="692" y="125">Processing step</text>
+  <rect class="data" x="640" y="146" width="40" height="24" rx="12"/>
+  <text class="lg" x="692" y="163">Data / file</text>
+  <rect class="grp" x="640" y="184" width="40" height="24"/>
+  <text class="lg" x="692" y="201">Tool and host</text>
+
+  <!-- ===== 1 IMPLEMENTATION ===== -->
+  <rect class="grp" x="30" y="82" width="340" height="560"/>
+  <text class="gl" x="44" y="101">1  IMPLEMENTATION</text>
+  <text class="gt" x="356" y="101" text-anchor="end">OpenROAD-flow-scripts · WSL</text>
+
+  <rect class="data" x="60" y="116" width="280" height="56" rx="28"/>
+  <text class="ti" x="200" y="140">RTL + constraints</text>
+  <text class="su" x="200" y="159">Normal or cg_rtl · one SDC</text>
+  <path class="wire" d="M200,172 V204"/>
+
+  <rect class="step" x="60" y="206" width="280" height="56"/>
+  <text class="ti" x="200" y="230">Synthesis</text>
+  <text class="su" x="200" y="249">Yosys · clock-gate insertion</text>
+  <path class="wire" d="M200,262 V294"/>
+
+  <rect class="step" x="60" y="296" width="280" height="56"/>
+  <text class="ti" x="200" y="320">Floorplan &amp; placement</text>
+  <text class="su" x="200" y="339">OpenROAD</text>
+  <path class="wire" d="M200,352 V384"/>
+
+  <rect class="step" x="60" y="386" width="280" height="56"/>
+  <text class="ti" x="200" y="410">Clock-tree synthesis</text>
+  <text class="su" x="200" y="429">TritonCTS</text>
+  <path class="wire" d="M200,442 V474"/>
+
+  <rect class="step" x="60" y="476" width="280" height="56"/>
+  <text class="ti" x="200" y="500">Routing &amp; extraction</text>
+  <text class="su" x="200" y="519">OpenRCX parasitics</text>
+  <path class="wire" d="M200,532 V564"/>
+
+  <rect class="data" x="60" y="566" width="280" height="56" rx="28"/>
+  <text class="ti" x="200" y="590">Routed netlist + parasitics</text>
+  <text class="su" x="200" y="609">.v · .spef · .sdc</text>
+
+  <!-- ===== 2 SIMULATION ===== -->
+  <rect class="grp" x="410" y="436" width="320" height="296"/>
+  <text class="gl" x="424" y="455">2  SIMULATION</text>
+  <text class="gt" x="716" y="455" text-anchor="end">QuestaSim · Windows</text>
+
+  <rect class="data" x="430" y="476" width="280" height="56" rx="28"/>
+  <text class="ti" x="570" y="500">Testbench + cell models</text>
+  <text class="su" x="570" y="519">tb_power / tb_real · sky130 Verilog</text>
+  <path class="wire" d="M570,532 V564"/>
+
+  <rect class="step" x="430" y="566" width="280" height="56"/>
+  <text class="ti" x="570" y="590">Gate-level simulation</text>
+  <text class="su" x="570" y="609">self-checking</text>
+  <path class="wire" d="M340,594 H428"/>
+  <path class="wire" d="M570,622 V654"/>
+
+  <rect class="data" x="430" y="656" width="280" height="56" rx="28"/>
+  <text class="ti" x="570" y="680">Switching activity</text>
+  <text class="su" x="570" y="699">VCD · phase windows</text>
+
+  <!-- library -->
+  <rect class="data" x="760" y="656" width="200" height="56" rx="28"/>
+  <text class="ti" x="860" y="680">Cell library</text>
+  <text class="su" x="860" y="699">Liberty · TT 25 °C 1.8 V</text>
+
+  <!-- ===== 3 POWER ===== -->
+  <rect class="grp" x="30" y="752" width="940" height="186"/>
+  <text class="gl" x="44" y="771">3  POWER ANALYSIS</text>
+  <text class="gt" x="592" y="771">OpenSTA · WSL</text>
+
+  <path class="wire" d="M200,622 V788"/>
+  <path class="wire" d="M570,712 V788"/>
+  <path class="wire" d="M860,712 V788"/>
+
+  <rect class="step" x="60" y="790" width="270" height="56"/>
+  <text class="ti" x="195" y="814">Load routed design</text>
+  <text class="su" x="195" y="833">netlist · SPEF · SDC</text>
+  <path class="wire" d="M330,818 H378"/>
+
+  <rect class="step" x="380" y="790" width="320" height="56"/>
+  <text class="ti" x="540" y="814">Annotate each window</text>
+  <text class="su" x="540" y="833">VCD activity · effective clock period</text>
+  <path class="wire" d="M700,818 H738"/>
+
+  <rect class="step" x="740" y="790" width="210" height="56"/>
+  <text class="ti" x="845" y="814">Power per instance</text>
+  <text class="su" x="845" y="833">summed per cell class</text>
+  <path class="wire" d="M845,846 V874"/>
+
+  <rect class="step" x="740" y="876" width="210" height="44"/>
+  <text class="ti" x="845" y="903">Build comparison</text>
+</svg>

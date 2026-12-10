@@ -1,0 +1,216 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1040" viewBox="0 0 1200 1040" font-family="Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#000"/>
+    </marker>
+    <style>
+      .step { fill: #fff; stroke: #000; stroke-width: 1.8; }
+      .data { fill: #fff; stroke: #000; stroke-width: 1.2; }
+      .grp  { fill: none; stroke: #000; stroke-width: 1; stroke-dasharray: 5 4; }
+      .pan  { fill: none; stroke: #000; stroke-width: 1.2; }
+      .wire { stroke: #000; stroke-width: 1.5; fill: none; marker-end: url(#arr); }
+      .ti   { font-size: 15px; font-weight: bold; text-anchor: middle; }
+      .su   { font-size: 12.5px; text-anchor: middle; }
+      .gl   { font-size: 11.5px; font-weight: bold; letter-spacing: 1px; }
+      .h1   { font-size: 21px; font-weight: bold; text-anchor: middle; }
+      .h2   { font-size: 13px; font-style: italic; text-anchor: middle; }
+      .pt   { font-size: 14px; font-weight: bold; }
+      .tx   { font-size: 12.5px; }
+      .tb   { font-size: 12.5px; font-weight: bold; }
+      .sm   { font-size: 11.5px; text-anchor: middle; }
+      .smb  { font-size: 11.5px; font-weight: bold; font-style: italic; text-anchor: middle; }
+      .fm   { font-family: Consolas, "Courier New", monospace; font-size: 13px; }
+      .src  { font-size: 12px; font-style: italic; }
+      .ck   { stroke: #000; stroke-width: 4; fill: none; }
+      .gk   { stroke: #000; stroke-width: 2; fill: none; stroke-dasharray: 6 4; }
+      .dk   { stroke: #000; stroke-width: 1; fill: none; }
+      .wave { stroke: #000; stroke-width: 1.6; fill: none; }
+    </style>
+  </defs>
+  <rect width="1200" height="1040" fill="#fff"/>
+
+  <text class="h1" x="600" y="40">Stage 3: power analysis with OpenSTA</text>
+  <text class="h2" x="600" y="64">power.tcl · same script, library and corner for every build</text>
+
+  <!-- ================= LEFT: steps ================= -->
+  <!-- design inputs -->
+  <rect class="data" x="40"  y="92" width="145" height="46" rx="23"/>
+  <text class="ti" x="112" y="111">Netlist</text>
+  <text class="su" x="112" y="128">6_final_pwr.v</text>
+  <rect class="data" x="195" y="92" width="145" height="46" rx="23"/>
+  <text class="ti" x="267" y="111">Parasitics</text>
+  <text class="su" x="267" y="128">6_final.spef</text>
+  <rect class="data" x="350" y="92" width="145" height="46" rx="23"/>
+  <text class="ti" x="422" y="111">Constraints</text>
+  <text class="su" x="422" y="128">6_final.sdc</text>
+  <rect class="data" x="505" y="92" width="145" height="46" rx="23"/>
+  <text class="ti" x="577" y="111">Cell library</text>
+  <text class="su" x="577" y="128">Liberty · TT 1.8 V</text>
+  <path class="wire" d="M112,138 V166"/>
+  <path class="wire" d="M267,138 V166"/>
+  <path class="wire" d="M422,138 V166"/>
+  <path class="wire" d="M577,138 V166"/>
+
+  <!-- 1 load -->
+  <rect class="step" x="40" y="168" width="610" height="70"/>
+  <text class="ti" x="345" y="191">1  Load the routed design</text>
+  <text class="su" x="345" y="210">read_liberty · read_verilog · read_sdc · read_spef</text>
+  <text class="su" x="345" y="228">propagated clock → slew and load capacitance of every pin</text>
+  <path class="wire" d="M345,238 V264"/>
+
+  <!-- 2 classify -->
+  <rect class="step" x="40" y="266" width="610" height="70"/>
+  <text class="ti" x="345" y="289">2  Classify every instance</text>
+  <text class="su" x="345" y="308">clock tree · clock gate · flip-flop · logic</text>
+  <text class="su" x="345" y="326">by cell type and by the instance name given by CTS</text>
+  <path class="wire" d="M420,336 V398"/>
+
+  <!-- loop -->
+  <rect class="grp" x="210" y="356" width="450" height="334"/>
+  <text class="gl" x="224" y="375">FOR EACH WINDOW</text>
+
+  <rect class="data" x="40" y="368" width="140" height="46" rx="23"/>
+  <text class="ti" x="110" y="387">Windows</text>
+  <text class="su" x="110" y="404">t0 · t1 · edges</text>
+  <path class="wire" d="M180,391 H208"/>
+
+  <rect class="data" x="40" y="432" width="140" height="46" rx="23"/>
+  <text class="ti" x="110" y="451">Activity</text>
+  <text class="su" x="110" y="468">VCD, all cell pins</text>
+  <path class="wire" d="M180,455 H228"/>
+
+  <rect class="step" x="230" y="400" width="380" height="70"/>
+  <text class="ti" x="420" y="423">3  Read the window's activity</text>
+  <text class="su" x="420" y="442">read_vcd -begin_time t0 -end_time t1</text>
+  <text class="su" x="420" y="460">→ toggle density and duty of every pin</text>
+  <path class="wire" d="M420,470 V498"/>
+
+  <rect class="step" x="230" y="500" width="380" height="70"/>
+  <text class="ti" x="420" y="523">4  Set the effective clock period</text>
+  <text class="su" x="420" y="542">T = (t1 − t0) / edges → create_clock</text>
+  <text class="su" x="420" y="560">for this window only · 20 ns kept if within 1 %</text>
+  <path class="wire" d="M420,570 V598"/>
+
+  <rect class="step" x="230" y="600" width="380" height="70"/>
+  <text class="ti" x="420" y="623">5  Power of every instance</text>
+  <text class="su" x="420" y="642">internal + switching + leakage</text>
+  <text class="su" x="420" y="660">summed in total and per cell class</text>
+
+  <path class="wire" d="M610,635 H636 V435 H612"/>
+  <text class="sm" x="0" y="0" transform="translate(649,535) rotate(-90)">next window</text>
+
+  <path class="wire" d="M420,690 V718"/>
+
+  <!-- 6 merge -->
+  <rect class="step" x="40" y="720" width="610" height="62"/>
+  <text class="ti" x="345" y="744">6  Merge the parallel runs</text>
+  <text class="su" x="345" y="764">N OpenSTA processes, each on part of the windows (SHARD = k/N)</text>
+  <path class="wire" d="M187,782 V810"/>
+  <path class="wire" d="M502,782 V810"/>
+
+  <!-- outputs -->
+  <rect class="data" x="40" y="812" width="295" height="50" rx="25"/>
+  <text class="ti" x="187" y="832">Power per window</text>
+  <text class="su" x="187" y="850">per cell class · &lt;tb&gt;.md / .csv</text>
+  <rect class="data" x="355" y="812" width="295" height="50" rx="25"/>
+  <text class="ti" x="502" y="832">Annotation check</text>
+  <text class="su" x="502" y="850">pins without VCD activity: 0</text>
+  <path class="wire" d="M187,862 V890"/>
+
+  <!-- 7 comparison -->
+  <rect class="step" x="40" y="892" width="610" height="62"/>
+  <text class="ti" x="345" y="916">7  Build comparison</text>
+  <text class="su" x="345" y="936">time-weighted mean power · energy · class split</text>
+
+  <!-- legend -->
+  <rect class="step" x="40" y="984" width="36" height="22"/>
+  <text class="tx" x="86" y="1000">Processing step</text>
+  <rect class="data" x="210" y="984" width="36" height="22" rx="11"/>
+  <text class="tx" x="256" y="1000">Data / file</text>
+  <rect class="grp" x="360" y="984" width="36" height="22"/>
+  <text class="tx" x="406" y="1000">Repeated for each window</text>
+
+  <!-- ================= RIGHT: panels ================= -->
+  <!-- A: activity source -->
+  <rect class="pan" x="690" y="92" width="480" height="322"/>
+  <text class="pt" x="706" y="116">A  Where the activity of each pin comes from</text>
+
+  <g transform="translate(0,14)">
+  <text class="tb" x="706" y="180">PCLK</text>
+  <path class="ck" d="M746,175 H778"/>
+  <polygon points="778,163 778,187 800,175" fill="#000"/>
+  <path class="ck" d="M800,175 H870"/>
+  <path class="ck" d="M822,175 V241 H1040"/>
+  <rect class="step" x="870" y="160" width="50" height="30"/>
+  <text x="895" y="180" font-size="11.5" font-weight="bold" text-anchor="middle">ICG</text>
+  <path class="gk" d="M920,175 H960"/>
+  <polygon points="960,164 960,186 980,175" fill="#000"/>
+  <path class="gk" d="M980,175 H1040"/>
+  <rect class="step" x="1040" y="158" width="44" height="34"/>
+  <text x="1062" y="180" font-size="12" font-weight="bold" text-anchor="middle">FF</text>
+  <rect class="step" x="1040" y="224" width="44" height="34"/>
+  <text x="1062" y="246" font-size="12" font-weight="bold" text-anchor="middle">FF</text>
+  <path class="dk" d="M895,134 V160"/>
+  <text class="sm" x="895" y="129">enable</text>
+  <path class="dk" d="M1062,134 V158"/>
+  <text class="sm" x="1062" y="129">data</text>
+  <text class="sm" x="1128" y="179">gated</text>
+  <text class="sm" x="1128" y="245">ungated</text>
+  <text class="smb" x="800" y="152">SDC clock</text>
+  <text class="smb" x="1000" y="152">VCD</text>
+
+  </g>
+
+  <path class="ck" d="M708,290 H752"/>
+  <text class="tx" x="766" y="294">Free-running clock: activity of the SDC clock,</text>
+  <text class="tx" x="766" y="312">D = 2 / T. OpenSTA does not use the VCD here.</text>
+  <path class="gk" d="M708,340 H752"/>
+  <text class="tx" x="766" y="344">Gated clock behind an ICG: activity from the VCD</text>
+  <path class="dk" d="M708,370 H752"/>
+  <text class="tx" x="766" y="374">Data, enables, inputs, outputs: from the VCD</text>
+  <text class="tx" x="766" y="400">Pins without VCD activity: 0 (annotation report)</text>
+
+  <!-- B: effective period -->
+  <rect class="pan" x="690" y="432" width="480" height="300"/>
+  <text class="pt" x="706" y="456">B  Effective clock period of a window</text>
+
+  <text class="tb" x="706" y="516">PCLK</text>
+  <path class="wave" d="M750,520 H756 V498 H762 V520 H768 V498 H774 V520 H780 V498 H786 V520 H792 V498 H798 V520 H804 V498 H810 V520 H816 V498 H822 V520 H828 V498 H834 V520 H840 V498 H846 V520 H852 V498 H858 V520 H864 V498 H870 V520 H1030 V498 H1036 V520 H1042 V498 H1048 V520 H1054 V498 H1060 V520 H1066 V498 H1072 V520 H1078 V498 H1084 V520 H1090 V498 H1096 V520 H1102 V498 H1108 V520 H1114 V498 H1120 V520 H1126 V498 H1132 V520 H1138 V498 H1144 V520 H1150"/>
+  <text class="sm" x="810" y="488">running</text>
+  <text class="sm" x="950" y="488">stopped by the SoC (Q-Channel)</text>
+  <text class="sm" x="1090" y="488">running</text>
+  <path class="dk" d="M750,540 H1150 M750,534 V546 M1150,534 V546"/>
+  <text class="sm" x="750" y="562">t0</text>
+  <text class="sm" x="950" y="562">one window</text>
+  <text class="sm" x="1150" y="562">t1</text>
+
+  <text class="tb" x="706" y="594">T = (t1 − t0) / PCLK edges counted by the testbench</text>
+  <text class="tb" x="706" y="622">tb_real window</text>
+  <text class="tb" x="1040" y="622" text-anchor="end">edges</text>
+  <text class="tb" x="1150" y="622" text-anchor="end">T</text>
+  <path class="dk" d="M706,630 H1150"/>
+  <text class="tx" x="706" y="648">uc1 sensor hub, PCLK running</text>
+  <text class="tx" x="1040" y="648" text-anchor="end">250 000</text>
+  <text class="tx" x="1150" y="648" text-anchor="end">20 ns</text>
+  <text class="tx" x="706" y="668">uc2 sensor hub, Q-Channel</text>
+  <text class="tx" x="1040" y="668" text-anchor="end">55 275</text>
+  <text class="tx" x="1150" y="668" text-anchor="end">90.46 ns</text>
+  <text class="tx" x="706" y="688">uc7 standby, PCLK stopped</text>
+  <text class="tx" x="1040" y="688" text-anchor="end">0</text>
+  <text class="tx" x="1150" y="688" text-anchor="end">no clock</text>
+  <text class="tx" x="706" y="716">Without it, a stopped window reads 378.6 µW instead of 0.</text>
+
+  <!-- C: power of one instance -->
+  <rect class="pan" x="690" y="750" width="480" height="272"/>
+  <text class="pt" x="706" y="774">C  Power of one instance</text>
+
+  <text class="fm" x="706" y="806">P      = P_int + P_sw + P_leak</text>
+  <text class="fm" x="706" y="838">P_int  = Σ E(slew, C_load) · D</text>
+  <text class="src" x="770" y="856">E: Liberty internal-power table, energy per transition</text>
+  <text class="fm" x="706" y="886">P_sw   = ½ · C_load · V² · D_out</text>
+  <text class="src" x="770" y="904">C_load: SPEF wire + input pins of the fan-out</text>
+  <text class="fm" x="706" y="934">P_leak = Σ P_leak(state) · Prob(state)</text>
+  <text class="src" x="770" y="952">Liberty leakage per input state; Prob from the duties</text>
+  <text class="tx" x="706" y="984">D: transitions per second of the pin (panel A).</text>
+  <text class="tx" x="706" y="1004">A flip-flop's CLK pin costs E at every clock edge, even if Q stays.</text>
+</svg>

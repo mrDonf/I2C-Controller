@@ -1,0 +1,252 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="790" viewBox="0 0 1200 790" font-family="Helvetica, Arial, sans-serif">
+<style>
+  .thick { stroke:#000; stroke-width:3.2; fill:none; }
+  .thin  { stroke:#000; stroke-width:1.3; fill:none; stroke-dasharray:4 3; }
+  .box   { fill:#fff; stroke:#000; stroke-width:1.4; }
+  .ff    { fill:#fff; stroke:#000; stroke-width:1.2; }
+  .bank  { fill:#fff; stroke:#000; stroke-width:1.2; }
+  .panel { fill:none; stroke:#000; stroke-width:1.2; }
+  .zone  { fill:none; stroke:#000; stroke-width:1; stroke-dasharray:6 4; }
+  .h1 { font-size:22px; font-weight:bold; text-anchor:middle; }
+  .h2 { font-size:13.5px; font-style:italic; text-anchor:middle; }
+  .pt { font-size:18px; font-weight:bold; text-anchor:middle; }
+  .zl { font-size:14px; font-weight:bold; text-anchor:middle; }
+  .zs { font-size:12.5px; text-anchor:middle; }
+  .ic { font-size:9.5px; font-weight:bold; text-anchor:middle; }
+  .mt { font-size:13px; }
+  .mh { font-size:13px; font-weight:bold; }
+  .mv { font-size:13px; font-weight:bold; text-anchor:end; }
+  .lg { font-size:13px; }
+  .cn { font-size:13px; font-weight:bold; text-anchor:middle; }
+</style>
+<rect width="1200" height="790" fill="#fff"/>
+<text class="h1" x="600.0" y="38">Clock-network structure of the routed designs</text>
+<text class="h2" x="600.0" y="62">sky130hd, PCLK 50 MHz · cg_rtl with FIFO_ROW_EN = 1 (same FIFO clocking as Normal) · power: tb_power phase en_idle</text>
+<rect class="panel" x="20" y="92" width="570" height="526"/>
+<text class="pt" x="305" y="122">Normal</text>
+<text class="mh" x="305" y="152" text-anchor="middle">PCLK</text>
+<path class="thick" d="M305,158 L305,166"/>
+<path d="M293,166 L317,166 L305,186 z" fill="#000"/>
+<path class="thick" d="M305,186 L305,200"/>
+<path class="thick" d="M115,200 L495,200"/>
+<path class="thick" d="M115,200 L115,210"/>
+<path d="M103,210 L127,210 L115,230 z" fill="#000"/>
+<path class="thick" d="M115,230 L115,244"/>
+<path class="thick" d="M305,200 L305,210"/>
+<path d="M293,210 L317,210 L305,230 z" fill="#000"/>
+<path class="thick" d="M305,230 L305,244"/>
+<path class="thick" d="M495,200 L495,210"/>
+<path d="M483,210 L507,210 L495,230 z" fill="#000"/>
+<path class="thick" d="M495,230 L495,244"/>
+<path class="thick" d="M60,244 L170,244"/>
+<path class="thick" d="M60,244 L60,262"/>
+<rect class="ff" x="53.5" y="262" width="13" height="13"/>
+<path class="thick" d="M82,244 L82,262"/>
+<rect class="ff" x="75.5" y="262" width="13" height="13"/>
+<path class="thick" d="M104,244 L104,262"/>
+<rect class="ff" x="97.5" y="262" width="13" height="13"/>
+<path class="thick" d="M126,244 L126,262"/>
+<rect class="ff" x="119.5" y="262" width="13" height="13"/>
+<path class="thick" d="M148,244 L148,262"/>
+<rect class="ff" x="141.5" y="262" width="13" height="13"/>
+<path class="thick" d="M170,244 L170,262"/>
+<rect class="ff" x="163.5" y="262" width="13" height="13"/>
+<text class="zs" x="192" y="274">…</text>
+<text class="zl" x="115" y="356">208 flip-flops</text>
+<text class="zs" x="115" y="374">no enable: clocked every cycle</text>
+<path class="thick" d="M248.0,244 L362.0,244"/>
+<path class="thick" d="M248.0,244 L248.0,256"/>
+<rect class="box" x="234.0" y="256" width="28" height="18"/>
+<text class="ic" x="248.0" y="268.5">ICG</text>
+<path class="thin" d="M248.0,274 L248.0,294"/>
+<rect class="bank" x="238.0" y="294" width="20" height="12"/>
+<rect class="ff" x="240.0" y="296" width="6" height="6"/>
+<rect class="ff" x="248.0" y="296" width="6" height="6"/>
+<path class="thick" d="M286.0,244 L286.0,256"/>
+<rect class="box" x="272.0" y="256" width="28" height="18"/>
+<text class="ic" x="286.0" y="268.5">ICG</text>
+<path class="thin" d="M286.0,274 L286.0,294"/>
+<rect class="bank" x="276.0" y="294" width="20" height="12"/>
+<rect class="ff" x="278.0" y="296" width="6" height="6"/>
+<rect class="ff" x="286.0" y="296" width="6" height="6"/>
+<path class="thick" d="M324.0,244 L324.0,256"/>
+<rect class="box" x="310.0" y="256" width="28" height="18"/>
+<text class="ic" x="324.0" y="268.5">ICG</text>
+<path class="thin" d="M324.0,274 L324.0,294"/>
+<rect class="bank" x="314.0" y="294" width="20" height="12"/>
+<rect class="ff" x="316.0" y="296" width="6" height="6"/>
+<rect class="ff" x="324.0" y="296" width="6" height="6"/>
+<path class="thick" d="M362.0,244 L362.0,256"/>
+<rect class="box" x="348.0" y="256" width="28" height="18"/>
+<text class="ic" x="362.0" y="268.5">ICG</text>
+<path class="thin" d="M362.0,274 L362.0,294"/>
+<rect class="bank" x="352.0" y="294" width="20" height="12"/>
+<rect class="ff" x="354.0" y="296" width="6" height="6"/>
+<rect class="ff" x="362.0" y="296" width="6" height="6"/>
+<text class="zs" x="388.0" y="270">…</text>
+<text class="zl" x="305" y="356">64 clock gates</text>
+<text class="zs" x="305" y="374">533 FFs · 8 per gate</text>
+<rect class="zone" x="413" y="234" width="164" height="172" rx="8"/>
+<path class="thick" d="M445,244 L521,244"/>
+<path class="thick" d="M445,244 L445,256"/>
+<rect class="box" x="431" y="256" width="28" height="18"/>
+<text class="ic" x="445" y="268.5">ICG</text>
+<path class="thin" d="M445,274 L445,294"/>
+<rect class="bank" x="432" y="294" width="26" height="9"/>
+<path class="thick" d="M483,244 L483,256"/>
+<rect class="box" x="469" y="256" width="28" height="18"/>
+<text class="ic" x="483" y="268.5">ICG</text>
+<path class="thin" d="M483,274 L483,294"/>
+<rect class="bank" x="470" y="294" width="26" height="9"/>
+<path class="thick" d="M521,244 L521,256"/>
+<rect class="box" x="507" y="256" width="28" height="18"/>
+<text class="ic" x="521" y="268.5">ICG</text>
+<path class="thin" d="M521,274 L521,294"/>
+<rect class="bank" x="508" y="294" width="26" height="9"/>
+<text class="zs" x="547" y="270">…</text>
+<text class="zl" x="495" y="356">FIFO storage</text>
+<text class="zs" x="495" y="374">64 row + 8 pointer gates</text>
+<text class="zs" x="495" y="392">same in both → SRAM</text>
+<line x1="50" y1="418" x2="560" y2="418" stroke="#000" stroke-width="0.8"/>
+<text class="mh" x="60" y="440">Free-running clock (toggles every cycle)</text>
+<text class="mt" x="60" y="466">Clock buffers</text>
+<text class="mv" x="550" y="466">96</text>
+<text class="mt" x="60" y="488">Sinks: clock gates + ungated FFs</text>
+<text class="mv" x="550" y="488">344</text>
+<text class="mt" x="60" y="510">Switched capacitance (wire + pins)</text>
+<text class="mv" x="550" y="510">2.91 pF</text>
+<text class="mt" x="60" y="532">Switching power C·V²·f</text>
+<text class="mv" x="550" y="532">472 µW</text>
+<text class="mh" x="60" y="572">Measured clock power, enabled and idle</text>
+<text class="mt" x="60" y="596">clock tree + clock gates + flip-flops</text>
+<text class="mv" x="550" y="596">1663 µW</text>
+<rect class="panel" x="610" y="92" width="570" height="526"/>
+<text class="pt" x="895" y="122">cg_rtl</text>
+<text class="mh" x="895" y="152" text-anchor="middle">PCLK</text>
+<path class="thick" d="M895,158 L895,166"/>
+<path d="M883,166 L907,166 L895,186 z" fill="#000"/>
+<path class="thick" d="M895,186 L895,200"/>
+<path class="thick" d="M705,200 L1085,200"/>
+<path class="thick" d="M705,200 L705,210"/>
+<path d="M693,210 L717,210 L705,230 z" fill="#000"/>
+<path class="thick" d="M705,230 L705,244"/>
+<path class="thick" d="M895,200 L895,210"/>
+<path d="M883,210 L907,210 L895,230 z" fill="#000"/>
+<path class="thick" d="M895,230 L895,244"/>
+<path class="thick" d="M1085,200 L1085,210"/>
+<path d="M1073,210 L1097,210 L1085,230 z" fill="#000"/>
+<path class="thick" d="M1085,230 L1085,244"/>
+<circle cx="1155" cy="200" r="11" fill="#000"/>
+<text x="1155" y="204.5" font-size="13" font-weight="bold" fill="#fff" text-anchor="middle">3</text>
+<path class="thick" d="M694,244 L716,244"/>
+<path class="thick" d="M694,244 L694,262"/>
+<rect class="ff" x="687.5" y="262" width="13" height="13"/>
+<path class="thick" d="M716,244 L716,262"/>
+<rect class="ff" x="709.5" y="262" width="13" height="13"/>
+<text class="zl" x="705" y="356">6 flip-flops</text>
+<text class="zs" x="705" y="374">input synchronisers only</text>
+<circle cx="633" cy="270" r="11" fill="#000"/>
+<text x="633" y="274.5" font-size="13" font-weight="bold" fill="#fff" text-anchor="middle">1</text>
+<path class="thick" d="M845.0,244 L945.0,244"/>
+<path class="thick" d="M845.0,244 L845.0,256"/>
+<rect class="box" x="831.0" y="256" width="28" height="18"/>
+<text class="ic" x="845.0" y="268.5">ICG</text>
+<path class="thin" d="M845.0,274 L845.0,294"/>
+<rect class="bank" x="831.0" y="294" width="28" height="28"/>
+<rect class="ff" x="833.0" y="296" width="6" height="6"/>
+<rect class="ff" x="841.0" y="296" width="6" height="6"/>
+<rect class="ff" x="849.0" y="296" width="6" height="6"/>
+<rect class="ff" x="833.0" y="304" width="6" height="6"/>
+<rect class="ff" x="841.0" y="304" width="6" height="6"/>
+<rect class="ff" x="849.0" y="304" width="6" height="6"/>
+<rect class="ff" x="833.0" y="312" width="6" height="6"/>
+<rect class="ff" x="841.0" y="312" width="6" height="6"/>
+<rect class="ff" x="849.0" y="312" width="6" height="6"/>
+<path class="thick" d="M895.0,244 L895.0,256"/>
+<rect class="box" x="881.0" y="256" width="28" height="18"/>
+<text class="ic" x="895.0" y="268.5">ICG</text>
+<path class="thin" d="M895.0,274 L895.0,294"/>
+<rect class="bank" x="881.0" y="294" width="28" height="28"/>
+<rect class="ff" x="883.0" y="296" width="6" height="6"/>
+<rect class="ff" x="891.0" y="296" width="6" height="6"/>
+<rect class="ff" x="899.0" y="296" width="6" height="6"/>
+<rect class="ff" x="883.0" y="304" width="6" height="6"/>
+<rect class="ff" x="891.0" y="304" width="6" height="6"/>
+<rect class="ff" x="899.0" y="304" width="6" height="6"/>
+<rect class="ff" x="883.0" y="312" width="6" height="6"/>
+<rect class="ff" x="891.0" y="312" width="6" height="6"/>
+<rect class="ff" x="899.0" y="312" width="6" height="6"/>
+<path class="thick" d="M945.0,244 L945.0,256"/>
+<rect class="box" x="931.0" y="256" width="28" height="18"/>
+<text class="ic" x="945.0" y="268.5">ICG</text>
+<path class="thin" d="M945.0,274 L945.0,294"/>
+<rect class="bank" x="931.0" y="294" width="28" height="28"/>
+<rect class="ff" x="933.0" y="296" width="6" height="6"/>
+<rect class="ff" x="941.0" y="296" width="6" height="6"/>
+<rect class="ff" x="949.0" y="296" width="6" height="6"/>
+<rect class="ff" x="933.0" y="304" width="6" height="6"/>
+<rect class="ff" x="941.0" y="304" width="6" height="6"/>
+<rect class="ff" x="949.0" y="304" width="6" height="6"/>
+<rect class="ff" x="933.0" y="312" width="6" height="6"/>
+<rect class="ff" x="941.0" y="312" width="6" height="6"/>
+<rect class="ff" x="949.0" y="312" width="6" height="6"/>
+<text class="zl" x="895" y="356">22 clock gates</text>
+<text class="zs" x="895" y="374">725 FFs · 17 per gate</text>
+<circle cx="803" cy="262" r="11" fill="#000"/>
+<text x="803" y="266.5" font-size="13" font-weight="bold" fill="#fff" text-anchor="middle">2</text>
+<rect class="zone" x="1003" y="234" width="164" height="172" rx="8"/>
+<path class="thick" d="M1035,244 L1111,244"/>
+<path class="thick" d="M1035,244 L1035,256"/>
+<rect class="box" x="1021" y="256" width="28" height="18"/>
+<text class="ic" x="1035" y="268.5">ICG</text>
+<path class="thin" d="M1035,274 L1035,294"/>
+<rect class="bank" x="1022" y="294" width="26" height="9"/>
+<path class="thick" d="M1073,244 L1073,256"/>
+<rect class="box" x="1059" y="256" width="28" height="18"/>
+<text class="ic" x="1073" y="268.5">ICG</text>
+<path class="thin" d="M1073,274 L1073,294"/>
+<rect class="bank" x="1060" y="294" width="26" height="9"/>
+<path class="thick" d="M1111,244 L1111,256"/>
+<rect class="box" x="1097" y="256" width="28" height="18"/>
+<text class="ic" x="1111" y="268.5">ICG</text>
+<path class="thin" d="M1111,274 L1111,294"/>
+<rect class="bank" x="1098" y="294" width="26" height="9"/>
+<text class="zs" x="1137" y="270">…</text>
+<text class="zl" x="1085" y="356">FIFO storage</text>
+<text class="zs" x="1085" y="374">64 row + 4 pointer gates</text>
+<text class="zs" x="1085" y="392">same in both → SRAM</text>
+<line x1="640" y1="418" x2="1150" y2="418" stroke="#000" stroke-width="0.8"/>
+<text class="mh" x="650" y="440">Free-running clock (toggles every cycle)</text>
+<text class="mt" x="650" y="466">Clock buffers</text>
+<text class="mv" x="1140" y="466">55</text>
+<text class="mt" x="650" y="488">Sinks: clock gates + ungated FFs</text>
+<text class="mv" x="1140" y="488">96</text>
+<text class="mt" x="650" y="510">Switched capacitance (wire + pins)</text>
+<text class="mv" x="1140" y="510">1.34 pF</text>
+<text class="mt" x="650" y="532">Switching power C·V²·f</text>
+<text class="mv" x="1140" y="532">217 µW</text>
+<text class="mh" x="650" y="572">Measured clock power, enabled and idle</text>
+<text class="mt" x="650" y="596">clock tree + clock gates + flip-flops</text>
+<text class="mv" x="1140" y="596">582 µW</text>
+<path class="thick" d="M40,660 L90,660"/>
+<text class="lg" x="100" y="665">toggles every cycle</text>
+<path class="thin" d="M40,688 L90,688"/>
+<text class="lg" x="100" y="693">toggles only when the group is enabled</text>
+<path d="M53,708 L77,708 L65,728 z" fill="#000"/>
+<text class="lg" x="100" y="723">clock buffer</text>
+<rect class="box" x="51" y="740" width="28" height="18"/>
+<text class="ic" x="65" y="752.5">ICG</text>
+<text class="lg" x="100" y="754">clock gate</text>
+<rect class="ff" x="240" y="741" width="13" height="13"/>
+<text class="lg" x="262" y="754">flip-flop</text>
+<text class="mh" x="470" y="664">Differences that reduce clock power</text>
+<circle cx="482" cy="686" r="11" fill="#000"/>
+<text x="482" y="690.5" font-size="13" font-weight="bold" fill="#fff" text-anchor="middle">1</text>
+<text class="lg" x="502" y="691"><tspan font-weight="bold">Every register has an enable</tspan>: 208 → 6 flip-flops clocked every cycle</text>
+<circle cx="482" cy="716" r="11" fill="#000"/>
+<text x="482" y="720.5" font-size="13" font-weight="bold" fill="#fff" text-anchor="middle">2</text>
+<text class="lg" x="502" y="721"><tspan font-weight="bold">Few large register groups</tspan>: 64 → 22 clock gates outside the FIFO</text>
+<circle cx="482" cy="746" r="11" fill="#000"/>
+<text x="482" y="750.5" font-size="13" font-weight="bold" fill="#fff" text-anchor="middle">3</text>
+<text class="lg" x="502" y="751"><tspan font-weight="bold">Fewer free-running sinks → smaller tree</tspan>: 96 → 55 buffers, 2.91 → 1.34 pF switched per cycle</text>
+</svg>
