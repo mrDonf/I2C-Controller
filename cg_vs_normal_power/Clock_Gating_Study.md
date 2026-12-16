@@ -227,7 +227,7 @@ row1 is the like-for-like comparison with Normal. row0 shows that fewer, larger 
 | Clock tree (CTS buffers) | 710 | 316 | 394 | 47 % |
 | Clock gates | 133 | 85 | 48 | 6 % |
 | Flip-flops | 393 | 18 | 375 | 45 % |
-| Logic + data buffers | 31 | 17 | 14 | 2 % |
+| Logic + data buffers (§3.3.1) | 31 | 17 | 14 | 2 % |
 | **Total** | **1267** | **436** | **831** | |
 
 **97.5 % of Normal's power is clock power.**
@@ -246,6 +246,63 @@ row1 is the like-for-like comparison with Normal. row0 shows that fewer, larger 
 **SDF-annotated simulation:**
 - `tb_real`: 1266.0 vs 435.6 µW (34.4 %);
 - `tb_power`: 1729.7 vs 624.0 µW (36.1 %).
+
+### 3.3.1 Where the logic saving comes from: shared comparators or something else?
+
+**Question.** Combinational logic falls from 31 to 17 µW (mission mean). cg_rtl replaces the eight threshold comparators of the controller with two shared ones (`gtA`, `geB`, threshold selected by state). Is that the reason?
+
+**Method.**
+- `tb_real` re-simulated on both routed netlists, with the SDF of the routed design (as in `../cg_vs_normal_power/README.md` §3.7) and, for comparison, zero-delay.
+- Both runs PASSED, 324 checks; the SDF runs report 0 timing violations.
+- OpenSTA gives the power of every instance in every phase (TT, routed SPEF).
+- Every LOGIC cell (not a clock buffer, ICG, flip-flop or CTS hold buffer) goes into one group, decided by the flip-flops and ports in its transitive fan-in cone:
+  - **1a:** `u_ctrl.r_cnt` and a threshold register (timing CSR, watchdog limit). These are the comparators and the decisions after them.
+  - **1b:** `u_ctrl.r_cnt` without a threshold: incrementer, `== 0` and the fan-out buffers of `r_cnt`.
+  - then the bus-idle counter cone, the target counter cone, APB-only logic, and the rest.
+- The totals match `../cg_vs_normal_power/data/sdf_compare.md` exactly (logic + hold buffers: 29.6 and 16.4 µW).
+
+**Result, mission mean, dynamic power, SDF** (`results/logic_attr_sdf.md`; zero-delay in `results/logic_attr_zd.md`):
+
+| Logic group | Normal | cg_rtl row1 | Saved | Share (SDF) | Share (zero-delay) | RTL cause |
+|---|---:|---:|---:|---:|---:|---|
+| 1a `r_cnt` × thresholds | 3.19 | 1.31 | 1.88 | 14 % | 12 % | **shared comparators** |
+| 1b `r_cnt` fan-out buffers, incrementer | 3.08 | 0.87 | 2.21 | 16 % | 15 % | **shared comparators** (fan-out) |
+| Bus-idle counter `r_idle_cnt` cone | 5.59 | 1.64 | 3.96 | 29 % | 29 % | counter stops once both thresholds are passed (rule 6) |
+| Target SCL-low counter cone | 2.38 | 0.36 | 2.02 | 15 % | 15 % | counter runs only during a transfer (rule 6) |
+| APB inputs only (decode, write data) | 9.43 | 5.87 | 3.56 | 26 % | 30 % | operand isolation, `PADDR / PWDATA / PSTRB & PSEL` |
+| Pads, output buffers, rest | 4.09 | 4.21 | −0.13 | −1 % | −1 % | |
+| **Total** | **27.76** | **14.26** | **13.51** | | | |
+
+**Answer: the shared comparators explain about 30 % of the logic saving (4.1 of 13.5 µW).** About 44 % comes from counters that stop when their value is no longer read, and 26 % from APB operand isolation.
+
+**Evidence for the comparator part** (`uc1_sensor_run`, controller active):
+- **The counter itself toggles identically in both builds.** `u_ctrl.r_cnt[0]` toggles 9.49 M/s and `[6]` 0.17 M/s in both. The difference lies entirely after the counter.
+- **Normal has seven comparators that all follow the counter.** There are seven `ha_1` cells, one per threshold (`scl_low`, `scl_high`, `thd_dat`, `thd_sta`, `tsu_sta`, `tsu_sto`, watchdog), each at 19.0 M/s. cg_rtl has two.
+- Output toggles of group 1a: 508 → 179 M/s with SDF (−65 %), and 510 → 200 M/s with zero-delay.
+- **The indirect effect is larger than the direct one.** Each `r_cnt` bit drives eight comparators in Normal, so placement adds 22 buffers on `r_cnt`: 4.87 µW in uc1. cg_rtl has 3 buffers, 0.01 µW.
+- **The saving appears only while the controller generates SCL.** By phase, the comparator part is:
+  - uc1, controller active: 9.2 of 22.4 µW (41 %);
+  - uc3 (target), uc6 (idle) and uc7 (PCLK stopped): 0, because `r_cnt` does not move.
+
+**The other causes, by phase (SDF, µW saved):**
+
+| Phase | Total | Comparators | Bus-idle counter | Target counter | APB isolation |
+|---|---:|---:|---:|---:|---:|
+| uc1 sensor, controller active | 22.4 | 9.2 | 8.3 | 1.5 | 3.6 |
+| uc3 host, DUT is target | 11.2 | 0 | 4.3 | 3.2 | 3.6 |
+| uc6 idle, PCLK running | 15.3 | 0 | 11.5 | 0 | 3.7 |
+| uc7 idle, PCLK stopped | 3.7 | 0 | 0 | 0 | 3.6 |
+
+- **Bus-idle counter.** In Normal, `r_idle_cnt` counts toward 0xFFFF whenever the bus is idle (`Normal_I2C/i2c_bus_mon.sv:54`), together with its incrementer and the `idle_reached` / `tbuf_reached` comparators. cg_rtl stops it once both thresholds are passed (`cg_rtl/rtl/i2c_bus_mon.sv:68`).
+  - This saving depends on how long the bus stays idle. Normal's counter saturates by itself after 65 535 cycles (1.31 ms at 50 MHz). The idle gaps of `tb_real` are shorter than that.
+- **APB isolation.** The shared APB carries 8 transfers every 5 µs to other slaves. In Normal they toggle the address decode and the write-data logic even when PCLK is stopped (uc7). The isolation AND gates still see these toggles at their inputs, so the group does not fall to zero.
+
+**SDF compared with zero-delay.**
+- The comparator share rises from 27 to 30 %: with real delays, Normal's comparator trees glitch more.
+- The APB share falls from 30 to 26 %: the zero-delay run counted more decode toggles than the real delays produce.
+- The conclusion does not change.
+
+**Scale.** All of this is 13.5 µW, 1.6 % of the 831 µW saved by cg_rtl; the comparators alone are 0.5 %. This is consistent with rule 15 (§12): data-path toggling comes last.
 
 ### 3.4 How the RTL decides the netlist: three mechanisms
 
@@ -1415,6 +1472,7 @@ Bibliographic data and abstracts were checked; the full texts were not reviewed.
 | `scripts/clock_latency_levels.tcl` → `results/clock_latency_levels.txt` | latency by gating level |
 | `scripts/gating_check_slack.tcl` → `results/slack_by_class.txt`, `results/slack_by_class_corners.txt` | worst slack by path class, TT / SS / FF |
 | `results/power/` | I2C `tb_real` power per build (Normal, cg_rtl row0/row1, LP f50, LP pg50) |
+| `scripts/logic_attr/` → `results/logic_attr_sdf.md`, `results/logic_attr_zd.md` | §3.3.1, logic power of Normal vs cg_rtl row1 by RTL cause. `logic_sim.sh <dir> [sdf\|zd]` (Questa, Git Bash; VCD 0.7–13 GB per build), `logic_power.sh <dir>` (OpenSTA, WSL: `logic_inst_power.tcl` per phase, `logic_pin_activity.tcl` for uc1), `logic_attr.py <dir> [label] > report.md` (fan-in cone grouping from `6_final_pwr.v`) |
 | `../cg_vs_normal_power/` | Study A, B, D: `SUMMARY.md`, `README.md` (method), `NETLIST_STRUCTURE.md`, `GROUPING.md`, `CLOCK_NETWORK.md`, `GATING_TREE.md`, `ROOT_GATED_NORMAL.md`, `data/`, `scripts/` (`clock_structure.py`, `icg_duty.py`, `synth_cg_audit.py`, `group_activity.py`), `experiments/multilevel_yosys/` |
 | `../LP_I2C/pd/README.md` | Study C |
 | `../picorv32_cg/` | Study E, F: `README.md`, `rtl/{cg,cgnc,cg2}`, `scripts/make_variants.py`, `pd/sky130hd/config_{cg,cgnc,cgnc_nb,cg2,cg_nb}.mk`, `pd/scripts/run_queue.sh`, `sim/run_build_power.sh`, `data/cmp_power_depth.md`, `data/cmp_pd_depth.md`, `data/clock_power_<build>.txt`, `data/cg_iter1/` |

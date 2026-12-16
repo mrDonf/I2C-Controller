@@ -1,0 +1,10 @@
+| phase | dur (us) | PCLK (MHz) | PD_CTRL on (%) | PD_TGT on (%) | total (uW) | CTS clock | ICG | FF | logic | ISO | switch | PD_AON | PD_CTRL | PD_TGT | leakage (nW) | description |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| boot | 20.8 | 50.00 | 0 | 97 | 663.4 | 489.6 | 50.2 | 61.9 | 61.6 | 0.02 | 0.005 | 647.4 | 0.0 | 16.0 | 37.49 | driver init: target 0x2B, timing (Fm), filter, bus idle, CTRL = EN|CTRL_EN|TGT_EN |
+| uc1_sensor_run | 5000.0 | 50.00 | 22 | 0 | 524.1 | 426.5 | 33.5 | 35.0 | 29.1 | 0.02 | 0.007 | 504.3 | 19.8 | 0.0 | 33.53 | sensor hub: DUT controller reads a 6 B sample every 1000 us (Fm, IRQ), PCLK running, 5 samples |
+| uc2_sensor_qch | 5000.0 | 11.06 | 100 | 0 | 164.6 | 107.1 | 12.2 | 16.6 | 28.7 | 0.02 | 0.004 | 144.8 | 19.8 | 0.0 | 39.82 | sensor hub: DUT controller reads a 6 B sample every 1000 us (Fm, IRQ), PCLK stopped (Q-Channel) between samples, 5 samples |
+| uc3_host_run | 6000.0 | 50.00 | 0 | 100 | 584.1 | 470.6 | 44.7 | 29.0 | 39.7 | 0.01 | 0.005 | 566.4 | 0.0 | 17.7 | 37.54 | DUT target of a host (Sm): 2 B command + 4 B response every 2000 us, plus 2 B to another device, PCLK running, 3 periods |
+| uc4_host_qch | 6000.0 | 26.27 | 0 | 100 | 316.1 | 248.6 | 23.9 | 17.8 | 25.8 | 0.01 | 0.005 | 306.3 | 0.0 | 9.9 | 37.48 | DUT target of a host (Sm): 2 B command + 4 B response every 2000 us, plus 2 B to another device, DUT sleeps (Q-Channel) when idle, woken by START, 3 periods |
+| uc5_eeprom_dma | 5000.0 | 50.00 | 15 | 0 | 513.7 | 422.9 | 31.9 | 33.6 | 25.2 | 0.03 | 0.007 | 499.6 | 14.1 | 0.0 | 32.90 | EEPROM log (Fm+): 8 B page write by DMA, 1000 us write cycle with ACK polling, read back by DMA, every 2500 us, 2 cycles |
+| uc6_idle_run | 1000.0 | 50.00 | 0 | 100 | 568.7 | 466.8 | 43.6 | 22.2 | 36.1 | 0.00 | 0.005 | 552.2 | 0.0 | 16.4 | 37.61 | standby, IP enabled (controller + target), bus idle, PCLK running, 1 ms |
+| uc7_idle_qch | 1000.0 | 0.00 | 0 | 100 | 7.2 | 0.0 | 0.0 | 0.0 | 7.2 | 0.00 | 0.005 | 7.2 | 0.0 | 0.0 | 37.62 | standby, IP enabled, bus idle, PCLK stopped by the SoC (Q_STOPPED), 1 ms |

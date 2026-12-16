@@ -1,0 +1,82 @@
+OpenSTA 3.1.0 846862b15a Copyright (c) 2026, Parallax Software, Inc.
+License GPLv3: GNU GPL version 3 <http://gnu.org/licenses/gpl.html>
+
+This is free software, and you are free to change and redistribute it
+under certain conditions; type `show_copying' for details. 
+This program comes with ABSOLUTELY NO WARRANTY; for details type `show_warranty'.
+instances: PD_AON 8505, PD_CTRL 0, PD_TGT 0
+Annotated 30615 pin activities.
+boot               20.7 us  PCLK  50.00 MHz  CTRL on 100.0 %  TGT on 100.0 %  1 int  total    490.0 uW
+OpenSTA 3.1.0 846862b15a Copyright (c) 2026, Parallax Software, Inc.
+License GPLv3: GNU GPL version 3 <http://gnu.org/licenses/gpl.html>
+
+This is free software, and you are free to change and redistribute it
+under certain conditions; type `show_copying' for details. 
+This program comes with ABSOLUTELY NO WARRANTY; for details type `show_warranty'.
+instances: PD_AON 8505, PD_CTRL 0, PD_TGT 0
+Annotated 30615 pin activities.
+uc1_sensor_run   5000.0 us  PCLK  50.00 MHz  CTRL on 100.0 %  TGT on 100.0 %  1 int  total    423.9 uW
+OpenSTA 3.1.0 846862b15a Copyright (c) 2026, Parallax Software, Inc.
+License GPLv3: GNU GPL version 3 <http://gnu.org/licenses/gpl.html>
+
+This is free software, and you are free to change and redistribute it
+under certain conditions; type `show_copying' for details. 
+This program comes with ABSOLUTELY NO WARRANTY; for details type `show_warranty'.
+instances: PD_AON 8505, PD_CTRL 0, PD_TGT 0
+Warning 1452: clock PCLK vcd period 90.456 differs from SDC clock period 20.000
+Annotated 30615 pin activities.
+uc2_sensor_qch   5000.0 us  PCLK  11.05 MHz  CTRL on 100.0 %  TGT on 100.0 %  1 int  total    126.7 uW
+OpenSTA 3.1.0 846862b15a Copyright (c) 2026, Parallax Software, Inc.
+License GPLv3: GNU GPL version 3 <http://gnu.org/licenses/gpl.html>
+
+This is free software, and you are free to change and redistribute it
+under certain conditions; type `show_copying' for details. 
+This program comes with ABSOLUTELY NO WARRANTY; for details type `show_warranty'.
+instances: PD_AON 8505, PD_CTRL 0, PD_TGT 0
+Annotated 30615 pin activities.
+uc3_host_run     6000.0 us  PCLK  50.00 MHz  CTRL on 100.0 %  TGT on 100.0 %  1 int  total    405.4 uW
+OpenSTA 3.1.0 846862b15a Copyright (c) 2026, Parallax Software, Inc.
+License GPLv3: GNU GPL version 3 <http://gnu.org/licenses/gpl.html>
+
+This is free software, and you are free to change and redistribute it
+under certain conditions; type `show_copying' for details. 
+This program comes with ABSOLUTELY NO WARRANTY; for details type `show_warranty'.
+instances: PD_AON 8505, PD_CTRL 0, PD_TGT 0
+Warning 1452: clock PCLK vcd period 38.068 differs from SDC clock period 20.000
+Annotated 30615 pin activities.
+uc4_host_qch     6000.0 us  PCLK  26.27 MHz  CTRL on 100.0 %  TGT on 100.0 %  1 int  total    224.3 uW
+OpenSTA 3.1.0 846862b15a Copyright (c) 2026, Parallax Software, Inc.
+License GPLv3: GNU GPL version 3 <http://gnu.org/licenses/gpl.html>
+
+This is free software, and you are free to change and redistribute it
+under certain conditions; type `show_copying' for details. 
+This program comes with ABSOLUTELY NO WARRANTY; for details type `show_warranty'.
+instances: PD_AON 8505, PD_CTRL 0, PD_TGT 0
+Annotated 30615 pin activities.
+uc5_eeprom_dma   5000.0 us  PCLK  50.00 MHz  CTRL on 100.0 %  TGT on 100.0 %  1 int  total    421.0 uW
+OpenSTA 3.1.0 846862b15a Copyright (c) 2026, Parallax Software, Inc.
+License GPLv3: GNU GPL version 3 <http://gnu.org/licenses/gpl.html>
+
+This is free software, and you are free to change and redistribute it
+under certain conditions; type `show_copying' for details. 
+This program comes with ABSOLUTELY NO WARRANTY; for details type `show_warranty'.
+instances: PD_AON 8505, PD_CTRL 0, PD_TGT 0
+Annotated 30615 pin activities.
+uc6_idle_run     1000.0 us  PCLK  50.00 MHz  CTRL on 100.0 %  TGT on 100.0 %  1 int  total    390.5 uW
+OpenSTA 3.1.0 846862b15a Copyright (c) 2026, Parallax Software, Inc.
+License GPLv3: GNU GPL version 3 <http://gnu.org/licenses/gpl.html>
+
+This is free software, and you are free to change and redistribute it
+under certain conditions; type `show_copying' for details. 
+This program comes with ABSOLUTELY NO WARRANTY; for details type `show_warranty'.
+instances: PD_AON 8505, PD_CTRL 0, PD_TGT 0
+Warning 1452: clock PCLK vcd period 2000000.125 differs from SDC clock period 20.000
+Annotated 30615 pin activities.
+uc7_idle_qch     1000.0 us  PCLK   0.00 MHz  CTRL on 100.0 %  TGT on 100.0 %  1 int  total     11.8 uW
+OpenSTA 3.1.0 846862b15a Copyright (c) 2026, Parallax Software, Inc.
+License GPLv3: GNU GPL version 3 <http://gnu.org/licenses/gpl.html>
+
+This is free software, and you are free to change and redistribute it
+under certain conditions; type `show_copying' for details. 
+This program comes with ABSOLUTELY NO WARRANTY; for details type `show_warranty'.
+written tb_real.csv tb_real.md tb_real_states.md tb_real_intervals.csv

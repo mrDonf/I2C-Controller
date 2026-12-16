@@ -1,0 +1,9 @@
+# name t0_ps t1_ps pclk_edges description   (tb_real, PCLK 50 MHz, scope tb_real/dut)
+boot           891000 21671000 1039 driver init: target 0x2B, timing (Fm), filter, bus idle, CTRL = EN|CTRL_EN|TGT_EN
+uc1_sensor_run 32871000 5032871000 250000 sensor hub: DUT controller reads a 6 B sample every 1000 us (Fm, IRQ), PCLK running, 5 samples
+uc2_sensor_qch 5044131000 10044131000 55309 sensor hub: DUT controller reads a 6 B sample every 1000 us (Fm, IRQ), PCLK stopped (Q-Channel) between samples, 5 samples
+uc3_host_run   10056011000 16056011000 300000 DUT target of a host (Sm): 2 B command + 4 B response every 2000 us, plus 2 B to another device, PCLK running, 3 periods
+uc4_host_qch   16067731000 22067731000 157595 DUT target of a host (Sm): 2 B command + 4 B response every 2000 us, plus 2 B to another device, DUT sleeps (Q-Channel) when idle, woken by START, 3 periods
+uc5_eeprom_dma 22079151000 27079151000 250000 EEPROM log (Fm+): 8 B page write by DMA, 1000 us write cycle with ACK polling, read back by DMA, every 2500 us, 2 cycles
+uc6_idle_run   27100571000 28100571000 50000 standby, IP enabled (controller + target), bus idle, PCLK running, 1 ms
+uc7_idle_qch   28100691000 29100691000 0 standby, IP enabled, bus idle, PCLK stopped by the SoC (Q_STOPPED), 1 ms
