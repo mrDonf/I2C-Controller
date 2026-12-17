@@ -7,7 +7,7 @@
 - the published work it relates to;
 - the tool behaviour that matters for reproducing it.
 
-It replaces reading the individual study notes. Those notes, the scripts and the raw data are listed in §15.
+It replaces reading the individual study notes. Those notes, the scripts and the raw data are listed in §17.
 
 **Designs:**
 - **`apb_i2c`**: an APB I2C controller/target, the low-speed peripheral under study;
@@ -15,8 +15,10 @@ It replaces reading the individual study notes. Those notes, the scripts and the
 
 **Measurement conventions:**
 - every number is post-route power with activity from a gate-level simulation of the routed netlist;
+- every power table names its testbench: **`tb_real`** (I2C mission profile, 29 ms, 7 use cases), **`tb_power`** (I2C, 25 functional scenarios, 3.6 ms), or the PicoRV32 program;
 - sky130hd, TT 25 °C 1.8 V, 50 MHz unless stated;
-- *measured* = from this flow; *estimate* = from the cost model of §11.
+- *measured* = from this flow; *estimate* = from the cost model of §13;
+- timing = OpenSTA on the routed netlist with its SPEF (propagated clocks, recovery / removal checks on).
 
 ---
 
@@ -32,11 +34,13 @@ It replaces reading the individual study notes. Those notes, the scripts and the
 8. [Study F: gating depth](#8-study-f-gating-depth)
 9. [Study G: CTS insertion-delay (latency) balancing](#9-study-g-cts-insertion-delay-latency-balancing)
 10. [Study H: I2C two-level tree under a 16-flop gate fan-out](#10-study-h-i2c-two-level-tree-under-a-16-flop-gate-fan-out)
-11. [Cost model of a gated clock network](#11-cost-model-of-a-gated-clock-network)
-12. [Design method](#12-design-method)
-13. [Published work](#13-published-work)
-14. [Limits and open items](#14-limits-and-open-items)
-15. [Files, reproduction and tool notes](#15-files-reproduction-and-tool-notes)
+11. [Study I: I2C two-level RTL tree from activity and placement (cg2l)](#11-study-i-i2c-two-level-rtl-tree-from-activity-and-placement-cg2l)
+12. [All I2C builds: power on both testbenches, timing, clock parasitics](#12-all-i2c-builds-power-on-both-testbenches-timing-clock-parasitics)
+13. [Cost model of a gated clock network](#13-cost-model-of-a-gated-clock-network)
+14. [Design method](#14-design-method)
+15. [Published work](#15-published-work)
+16. [Limits and open items](#16-limits-and-open-items)
+17. [Files, reproduction and tool notes](#17-files-reproduction-and-tool-notes)
 
 ---
 
@@ -46,8 +50,9 @@ It replaces reading the individual study notes. Those notes, the scripts and the
 
 | Measured, 50 MHz | Reference RTL | Gating-aware RTL, 1 level, default CTS | Best measured |
 |---|---:|---:|---:|
-| I2C, mission profile (`tb_real`, 29 ms) | 1267 µW | 436 µW (34 %) | 312 µW (25 %), FIFO gated per FIFO |
-| I2C, idle with the clock running (`en_idle`) | 1675 µW | 590 µW (35 %) | **356 µW (21 %)**, same RTL, CTS latency balancing off |
+| I2C, mission profile (`tb_real`, 29 ms) | 1267 µW | 436 µW (34 %) | **77 µW (6.1 %)**, two-level RTL tree from activity + placement, balancing off (Study I) |
+| I2C, functional testbench (`tb_power`, 3.6 ms) | 1732 µW | 628 µW (36 %) | **160 µW (9 %)**, same build |
+| I2C, idle with the clock running (`tb_power` `en_idle`) | 1675 µW | 590 µW (35 %) | **96 µW (5.7 %)**, Study I tree, balancing off (one level, balancing off: 356 µW) |
 | I2C, standby with PCLK stopped by the SoC | 17.0 µW | 11.2 µW | 6.7 µW (LP) |
 | PicoRV32, six-phase program | 4685 µW | 2041 µW (44 %) | **1594 µW (34 %)**, 3 gating levels, balancing off |
 | PicoRV32, sleep in `waitirq` | 3847 µW | 947 µW (25 %) | **333 µW (8.7 %)** |
@@ -63,7 +68,8 @@ It replaces reading the individual study notes. Those notes, the scripts and the
    - The delay buffers that CTS adds to balance gated and ungated branches sit on the part of the tree that toggles every cycle.
    - The price is skew between gating levels, paid in setup and hold margin.
 4. **Few, large gates** (Studies A, H). Every gate on the free-running tree costs ≈ 3.35 µW whether open or not. Row gating of the I2C FIFOs costs +40 % against one gate per FIFO.
-5. **Upper (parent) gates** (Studies D, F, H). They pay when many children share a rare condition. With latency balancing on, their benefit is eaten by delay buffers; with it off, they pay in every phase.
+5. **Upper (parent) gates** (Studies D, F, H, I). They pay when many children share a rare condition. With latency balancing on, their benefit is eaten by delay buffers; with it off, they pay in every phase.
+6. **A two-level tree built from measured activity and placement** (Study I). Leaf gates ≤ 32 flops grouped by shared idle cycles and distance, 2–3 parent gates over them, written in RTL: 164 µW on `tb_real` with balancing on (−62 % vs row1), **77 µW** with balancing off. Only 11 sinks stay on the free-running clock (row1: 96). Placement-aware grouping beats activity-only grouping by 1–4 % and keeps reg→reg timing.
 
 ### 1.3 What does not carry it
 
@@ -87,6 +93,11 @@ It replaces reading the individual study notes. Those notes, the scripts and the
 | cg_rtl row1nb | as row1 | as row1 | **off** | Study G |
 | LP f50 | `LP_I2C/rtl/`, hand-placed `lp_icg` cells | 2 levels (block + leaf) | on | Q-Channel, PMU, isolation |
 | LP pg50 | LP + 3 power domains, switches, isolation | 2 levels | on | power gating |
+| Normal s_nocg / s_cg1 / s_cg16 | Normal | none / Yosys `-min_net_size 1` / `16` | on | Study B synthesis variants |
+| cg2l per_unit | `cg2l_i2c/rtl`: cg_rtl split into 108 exact-enable units, ICG tree in RTL (`cg_tree`) | 1 level, 108 RTL gates | on | Study I baseline, source of the placement |
+| cg2l ad / ad0 | same RTL, tree clustered on activity + placement (ad0: without refinement) | 2 levels in RTL | on | Study I |
+| cg2l a / a0 | same, activity only (ablation) | 2 levels in RTL | on | Study I |
+| cg2l ad_nb / ad0_nb | as ad / ad0 | 2 levels in RTL | **off** | Study I |
 
 **PicoRV32** (2356–2367 flip-flops; `ENABLE_MUL/DIV/IRQ = 1`, counters, dual-port register file):
 
@@ -101,7 +112,7 @@ It replaces reading the individual study notes. Those notes, the scripts and the
 | cg iter1 | as cg, counter gates cascaded | 5 | on |
 
 All builds of one IP are functionally identical:
-- I2C: 194 self-checks (`tb_power`) and 324 (`tb_real`) on every routed netlist.
+- I2C: 194 self-checks (`tb_power`) and 324 (`tb_real`) on every routed netlist; the cg2l RTL also with the 108 exactness assertions (`+define+CG_CHECK`) on every tree.
 - PicoRV32: cycle-exact lockstep against upstream RTL, 772 565 compares per routed netlist with SDF.
 
 ### 2.2 Flow
@@ -302,7 +313,7 @@ row1 is the like-for-like comparison with Normal. row0 shows that fewer, larger 
 - The APB share falls from 30 to 26 %: the zero-delay run counted more decode toggles than the real delays produce.
 - The conclusion does not change.
 
-**Scale.** All of this is 13.5 µW, 1.6 % of the 831 µW saved by cg_rtl; the comparators alone are 0.5 %. This is consistent with rule 15 (§12): data-path toggling comes last.
+**Scale.** All of this is 13.5 µW, 1.6 % of the 831 µW saved by cg_rtl; the comparators alone are 0.5 %. This is consistent with rule 15 (§14): data-path toggling comes last.
 
 ### 3.4 How the RTL decides the netlist: three mechanisms
 
@@ -420,7 +431,7 @@ Outside the FIFO, the routed cg_rtl netlist has exactly 22 gates, one per RTL gr
 | `i2c_qch` | Q, `q_en` | 4 | 1.44 / 0.10 / 0.16 / 0.43 |
 | **22 groups** | | **725** | **flop-weighted mean 1.1 %** (0.5 idle, 1.5 transfer) |
 
-**Why these boundaries minimise power.** Use the costs of §11: gate ≈ 3.35 µW, clocked flop ≈ 2.43 µW × duty. Merging groups (N₁, d₁) and (N₂, d₂) into one of duty d∪ changes power by:
+**Why these boundaries minimise power.** Use the costs of §13: gate ≈ 3.35 µW, clocked flop ≈ 2.43 µW × duty. Merging groups (N₁, d₁) and (N₂, d₂) into one of duty d∪ changes power by:
 
 ```
 Δ = − 3.35 µW + 2.43 µW · [ N₁ · (d∪ − d₁) + N₂ · (d∪ − d₂) ]        merge if Δ < 0
@@ -480,7 +491,7 @@ Outside the FIFO, the routed cg_rtl netlist has exactly 22 gates, one per RTL gr
 | `r_idle_cnt` | 16 | 100 % | 26 % | 11.8 |
 | `r_deny_avail` | 6 | 93 % | 0 % | 5.6 |
 
-**Saving breakdown, Normal → row1** (from the cost model of §11):
+**Saving breakdown, Normal → row1** (from the cost model of §13):
 
 | Change | Count | Saving | Share |
 |---|---:|---:|---:|
@@ -1146,7 +1157,7 @@ A flop three levels deep is 1–2 ns later than a root flop, by construction.
 
 **Setting:** DC with `set_clock_gating_style -max_fanout 16` (or any flow with this limit); cg_rtl row1.
 
-**Status:** *estimate*, not implemented.
+**Status:** *estimate* written before Study I. Study I builds a two-level tree of the same kind (limit 32 flops per gate) from measured activity and placement and measures it.
 
 ### 10.1 What the limit changes
 
@@ -1221,7 +1232,232 @@ The answer is a second level.
 
 ---
 
-## 11. Cost model of a gated clock network
+## 11. Study I: I2C two-level RTL tree from activity and placement (cg2l)
+
+**Question:** apply the method of Donno, Ivaldi, Benini and Macii (*Clock-tree power optimization based on RTL clock-gating*, DAC 2003, §15) to the I2C IP: group the registers that share many idle cycles **and** sit close together after placement under clock gates of at most **32 flip-flops**, add a second level of gates over the groups, write the tree in RTL with explicit ICG cells, and implement it (ORFS, 16 CPUs).
+
+**Status:** *measured*. Sources in `../cg2l_i2c/`; reproduction in §17.2.
+
+### 11.1 RTL (`cg2l_i2c/rtl`)
+
+- **Units.** The cg_rtl RTL is split into **108 units**: one `always_ff` block, one exact enable each (`!en |-> nxt == q`, asserted under `CG_CHECK`).
+  - 24 register words of `u_regs` (the cg_rtl groups G_EVT, G_MISC, G_TGT, G_TIM split by word), OUT, STATUS, Q-Channel, DMA, 2 filters, 3 bus-monitor blocks, 4 controller blocks, 3 target blocks;
+  - 4 FIFOs × (pointers + 16 rows).
+  - 8 to 32 flops per unit; 1421 gated flops; the 6 synchronisers stay on PCLK.
+- **Interface.** Every unit exports its enable (`cg_en`) and takes its clock (`gclk`). A generated module `cg_tree` (`rtl/tree_<tag>/`) holds the gates.
+  - `cg_cell`: `sky130_fd_sc_hd__dlclkp_1` with `CG_SKY130`, latch + AND otherwise.
+  - Leaf enable = OR of the enables of its units. Parent enable = OR of every unit enable below it, so every child enable implies the parent enable (§14.5).
+- **Hold muxes.** FIFO rows, the controller FS / HS timing words and the target configuration are not exact. They keep a load-enable mux (parameter `CG_HOLD`, generated) only when they share a gate with a different enable.
+- **Synthesis:** `INFER_CLKGATES = 0`: every gate of the netlist is a gate of the RTL tree.
+
+### 11.2 Method
+
+1. **Activity.** RTL simulation with a bound monitor (`sim/cg_en_mon.sv`) records the 108 enables at every PCLK edge: `tb_real` 1 067 887 edges, `tb_power` 178 123 edges, pooled.
+   - Duty of a gate = fraction of edges at which the OR of its enables is 1.
+   - Two units with many common idle cycles have an OR barely larger than each: they merge at no cost.
+2. **Placement.** Flop positions from `3_5_place_dp.odb` of the one-level build per_unit (`scripts/flop_pos.tcl`). The ICG of each flop names its unit.
+3. **Cost** (µW at 50 MHz; `scripts/cg_cluster.py`):
+
+   | Term | Value | Source |
+   |---|---|---|
+   | gate on PCLK (CLK pin + root-tree share) | 3.35 | §13 |
+   | gate behind a parent of duty d_p | d_p · (1.33 + B · MST_p / k) | §13 |
+   | sub-tree of a leaf gate, duty d, n flops | d · (2.26 · n + B · MST + 13.5), B = 0.070 µW/µm | fit on 13 routed row1 sub-trees, R² = 0.998 (`calib_subtree.py`) |
+   | sub-tree of a parent, k children | d_p · (13.5 + B · MST + 1.33 · k) | same |
+   | static | 8.8 nW per ICG, 4.0 nW per hold-mux flop | liberty, tt |
+
+   MST = rectilinear minimum spanning tree of the gate and its sinks. The gate is placed at the median of its sinks.
+4. **Clustering:** greedy and agglomerative, best saving first.
+   - Level 1: units → leaves, ≤ 32 flops.
+   - Level 2: leaves → parents, ≤ 32 leaves.
+   - Ties are broken by the smaller MST.
+   - **Refinement:** the units of each parent are re-clustered with the cost of a leaf behind that parent, then the leaves are regrouped into parents; the cheapest tree is kept.
+5. `gen_tree.py` writes `cg_tree.sv` and `CG_HOLD`. RTL `tb_real` and `tb_power` with `CG_CHECK` pass for every tree.
+
+**Variants:**
+- `ad`: activity and distance.
+- `a`: activity only (B = 0; ablation).
+- suffix `0`: without refinement (`--plain`).
+- `_nb`: CTS latency balancing off.
+- per_unit: one gate per unit, one level.
+
+### 11.3 Trees obtained
+
+| Tree | Parents (leaves each) | Leaf gates | Free-running sinks | Hold-mux flops | ICG after synthesis | Model, `tb_real` / `tb_power` (µW, root trunk excluded) |
+|---|---|---:|---:|---:|---:|---:|
+| per_unit | – | 108 | 108 + 6 FF | 0 | 108 | 383 / 427 |
+| ad0 | 3 (28, 21, 4) | 55 | 5 + 6 FF | 692 | 58 | 40.7 / 95.3 |
+| a0 | 2 (28, 23) | 53 | 4 + 6 FF | 692 | 55 | 42.7 / 111.0 |
+| ad | 3 (63, 24, 7) | 96 | 5 + 6 FF | 0 | 99 | 40.3 / 91.5 |
+| a | 2 (64, 29) | 95 | 4 + 6 FF | 8 | 97 | 39.9 / 98.9 |
+
+**What the clustering finds** (ad):
+- **Parent p0** (duty ≈ 0.03 %): configuration words and the FIFO storage. They are written only by APB writes or FIFO pushes.
+- **Parent p1** (≈ 0.35 %): APB-visible status, event and IRQ registers, FIFO pointers, DMA, controller and target data registers.
+- **Parent p2** (≈ 6 %): what follows the I2C lines: both input filters, OUT and Q-Channel, bus-monitor state, controller shift register, target counter.
+- **On the root**, open 15–20 % of the cycles: the bus-idle counter and the controller bit counter.
+
+**Leaves:**
+- Most units already have 16–32 flops, so level 1 merges only exact units that are idle together. Examples: TSTAT + TADDR + TCFG; HSCFG + BUSMON + HS_STO + CRX pointers.
+- **FIFO rows do not share a leaf after refinement.** A row is not exact, so sharing needs a hold mux per bit. Without refinement (ad0, a0) the rows were paired: 656 FIFO flops became `edfxtp_1` (+6.5k µm² of sequential area).
+
+**Limits:**
+- Every leaf has ≤ 32 flops; the largest has 32.
+- The parent limit (32 leaves, chosen for this study) holds without refinement. **Refinement let p0 grow to 63 (ad) and 64 (a) leaf gates.** These parents drive ICGs only, and CTS buffers the net.
+
+### 11.4 Results (measured)
+
+| Build | `tb_real` mission (µW) | `tb_power` whole TB (µW) | `tb_power` `en_idle` | Area (µm²) | ICG | Clock buffers | Free-running (L0) clock cap | Setup WNS TT / SS (ns) | reg→reg slack SS | reg→ICG slack SS |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| cg_rtl row1 (reference, 1 level) | **436.2** | 627.5 | 590.2 | 86209 | 90 | 391 | 1342 fF (6 FF + 90 ICG) | +0.051 / -2.91 | +5.64 | +4.65 |
+| cg_rtl row0 | **311.7** | 467.2 | 417.9 | 90651 | 30 | 279 | 957 fF (6 FF + 30 ICG) | +0.067 / -2.87 | +4.71 | +3.80 |
+| cg_rtl row1nb | **264.1** | 400.9 | 355.8 | 84973 | 90 | 345 | 951 fF (6 FF + 90 ICG) | -0.004 / -2.96 | +5.87 | +4.47 |
+| cg2l per_unit | **500.4** | 712.6 | 676.7 | 86377 | 108 | 403 | 1546 fF (6 FF + 108 ICG) | +0.179 / -2.74 | +4.80 | +3.61 |
+| cg2l a0 | **174.0** | 302.0 | 221.2 | 92681 | 55 | 239 | 389 fF (6 FF + 4 ICG) | +0.099 / -3.18 | +5.05 | -0.69 |
+| cg2l ad0 | **170.7** | 290.6 | 219.0 | 93764 | 58 | 252 | 386 fF (6 FF + 5 ICG) | +0.035 / -3.18 | +5.39 | +1.34 |
+| cg2l a | **166.0** | 285.9 | 211.6 | 86686 | 97 | 364 | 397 fF (6 FF + 4 ICG) | +0.167 / -2.99 | +2.65 | -0.60 |
+| cg2l ad | **164.1** | 275.9 | 214.1 | 86360 | 99 | 365 | 366 fF (6 FF + 5 ICG) | +0.074 / -3.07 | +4.92 | +1.03 |
+| cg2l ad0_nb | **86.1** | 178.4 | 104.6 | 93451 | 58 | 217 | 235 fF (6 FF + 5 ICG) | +0.084 / -2.89 | +5.10 | +1.97 |
+| cg2l ad_nb | **77.2** | 159.7 | 96.2 | 85831 | 99 | 334 | 198 fF (6 FF + 5 ICG) | +0.140 / -2.92 | +3.84 | +1.22 |
+
+TT setup WNS is the combinational IO path PADDR → PRDATA in every build (SDC artefact, §16); SS: ss_100C_1v60 with the TT SPEF.
+
+**Findings:**
+
+1. **Two levels instead of one: −67 %.** per_unit 500 → ad 164 µW on `tb_real` (−62 % vs row1, −47 % vs row0). The gain is the free-running part:
+   - sinks on PCLK: 114 → 11;
+   - free-running clock capacitance: 1546 → 366 fF;
+   - ICG power: 102 → 6 µW.
+
+   Behind the parents, a closed gate costs nothing, so 96 small leaves are free (§13).
+2. **Placement: −1 to −4 %, and timing.** ad vs a: −1 % on `tb_real`, −4 % on `tb_power`; ad0 vs a0: −2 % / −4 %.
+   - The effect is small because most gates are closed > 99 % of the cycles, and wire behind a closed gate is free.
+   - It is largest where gates open often: `tb_power` `apb_poll` 429 vs 490 µW (−13 %).
+   - Activity-only grouping also spreads the parents over the die: reg→reg slack at SS 2.65 ns (a) vs 4.92 ns (ad).
+3. **Refinement (no hold muxes):** ad vs ad0 −4 % (`tb_real`), −5 % (`tb_power`), and −8 % area. ad has the area of row1.
+4. **Balancing off** (Study G) multiplies the gain. ad_nb 77.2 µW = 6.1 % of Normal on `tb_real`, −53 % vs ad; ad0_nb 86.1 µW. The free-running tree keeps 3 buffers (198 fF) against 30 (366 fF) with balancing on.
+5. **Timing.**
+   - Every cg2l build meets setup and hold at TT.
+   - The parent enables are ORs of up to 68 unit enables. reg→ICG slack at SS falls from +4.65 ns (row1) to +1.0 / +1.3 ns (ad / ad0), and is negative in a and a0 (−0.6 / −0.7 ns).
+   - Parent enables must be shallow or registered (§14.5).
+6. **Cost model.**
+   - It ranks per_unit ≫ two-level trees correctly, and ad < a on `tb_power`.
+   - On `tb_real` it puts a 1 % below ad, while the measurement puts ad 1 % below a, within the model error.
+   - It treats the root trunk (≈ 266 µW, fitted on builds with 36–344 root sinks) as fixed. With 11 root sinks the trunk shrinks to 3–30 buffers, so the model underestimates the measured gain.
+7. **Study H estimate** (≈ 350 µW in `en_idle`, balancing on): measured ad 214 µW, ad_nb 96 µW.
+
+---
+
+## 12. All I2C builds: power on both testbenches, timing, clock parasitics
+
+Every I2C build at 50 MHz, re-measured with the same scripts.
+- Power: `power_study/scripts/sim_power.sh` (`tb_real`) and `sim_power_tbp.sh` (`tb_power`), then `LP_I2C/pd/scripts/power.tcl`.
+- Timing: `timing_sta.tcl` (OpenSTA).
+- Clock parasitics: `clk_parasitics.py`.
+- Tables: `all_i2c_table.py` → `results/all_i2c_builds.md`.
+
+Every routed netlist passes both testbenches (324 + 194 checks).
+
+**Table A: power on `tb_real`** (gate-level simulation of the routed netlist with testbench `power_study/sim/tb_real.sv`: mission profile of 29 ms, 7 use cases, PCLK 50 MHz while running; OpenSTA, TT 25 °C 1.8 V; µW; "Mission" = time-weighted mean over the 7 use cases).
+
+| Build | RTL | Gating levels | CTS balancing | **Mission (tb_real)** | vs Normal | uc1 sensor, running | uc6 idle, running | uc2 sensor, Q-Channel | uc7 clock stopped | CTS / ICG / FF / logic (mission) |
+|---|---|---|---|---:|---:|---:|---:|---:|---:|---|
+| Normal | functional RTL | 1 (Yosys, min 4) | on | **1267.4** | 100 % | 1729.3 | 1692.0 | 424.5 | 17.0 | 710 / 133 / 393 / 31 |
+| Normal s_nocg | functional RTL | 0 (no gating) | on | **4067.5** | 321 % | 5549.4 | 5532.3 | 1253.1 | 16.7 | 1753 / 0 / 1214 / 1101 |
+| Normal s_cg1 | functional RTL | 1 (Yosys, min 1) | on | **1246.0** | 98 % | 1700.6 | 1666.5 | 415.9 | 17.3 | 723 / 173 / 320 / 31 |
+| Normal s_cg16 | functional RTL | 1 (Yosys, min 16) | on | **3827.9** | 302 % | 5223.8 | 5182.7 | 1199.6 | 16.3 | 1578 / 8 / 1143 / 1100 |
+| cg_rtl row1 | gating-aware RTL, FIFO per row | 1 (Yosys) | on | **436.2** | 34 % | 593.1 | 562.3 | 161.6 | 11.2 | 316 / 85 / 18 / 17 |
+| cg_rtl row0 | gating-aware RTL, FIFO per FIFO | 1 (Yosys) | on | **311.7** | 25 % | 423.9 | 390.5 | 126.7 | 11.8 | 246 / 29 / 18 / 19 |
+| cg_rtl row1nb | as row1 | 1 (Yosys) | **off** | **264.1** | 21 % | 358.5 | 327.7 | 109.5 | 10.8 | 144 / 85 / 18 / 17 |
+| LP f50 | hand-placed ICGs, Q-Channel | 2 (RTL) | on | **342.9** | 27 % | 467.9 | 435.1 | 131.9 | 6.7 | 270 / 32 / 24 / 16 |
+| LP pg50 | LP + 3 power domains | 2 (RTL) | on | **413.4** | 33 % | 524.1 | 568.7 | 164.6 | 7.2 | 330 / 29 / 25 / 29 |
+| cg2l per_unit | cg_rtl units + ICG tree in RTL | 1 (RTL, 108 gates) | on | **500.4** | 39 % | 681.0 | 649.7 | 181.3 | 10.9 | 363 / 102 / 18 / 17 |
+| cg2l a0 | clustered: activity only, no refinement | 2 (RTL) | on | **174.0** | 14 % | 234.0 | 195.2 | 89.8 | 12.9 | 130 / 5 / 19 / 20 |
+| cg2l ad0 | clustered: activity + placement, no refinement | 2 (RTL) | on | **170.7** | 13 % | 230.0 | 192.9 | 87.9 | 13.4 | 126 / 5 / 19 / 20 |
+| cg2l ad0_nb | as ad0 | 2 (RTL) | **off** | **86.1** | 7 % | 114.7 | 78.0 | 61.9 | 13.1 | 42 / 5 / 19 / 20 |
+| cg2l a | clustered: activity only, refined | 2 (RTL) | on | **166.0** | 13 % | 223.3 | 186.1 | 86.4 | 13.2 | 123 / 6 / 18 / 20 |
+| cg2l ad | clustered: activity + placement, refined | 2 (RTL) | on | **164.1** | 13 % | 221.2 | 187.2 | 82.5 | 12.0 | 122 / 6 / 18 / 18 |
+| cg2l ad_nb | as ad | 2 (RTL) | **off** | **77.2** | 6 % | 102.8 | 69.4 | 55.8 | 11.9 | 36 / 6 / 18 / 18 |
+
+**Table A2: power on `tb_power`** (gate-level simulation with testbench `power_tb/tb_power/tb_power.sv`: 25 functional scenarios over 3.6 ms, PCLK 50 MHz, two Q-Channel stops of 40 µs; zero-delay; OpenSTA, TT; µW; "Whole TB" = time-weighted mean over the scenarios). The cg2l trees were clustered on the pooled `tb_real` + `tb_power` activity.
+
+| Build | **Whole TB (tb_power)** | vs Normal | en_idle | apb_poll | ctrl_wr_fm | tgt_wr | bus_other | CTS / ICG / FF / logic (whole TB) |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| Normal | **1732.4** | 100 % | 1675.0 | 1793.0 | 1844.6 | 1711.8 | 1707.5 | 956 / 177 / 543 / 57 |
+| Normal s_nocg | **5382.8** | 311 % | 5515.6 | 5620.4 | 5592.3 | 5520.5 | 5515.8 | 2312 / 0 / 1603 / 1468 |
+| Normal s_cg1 | **1698.7** | 98 % | 1646.0 | 1748.5 | 1804.4 | 1678.6 | 1674.3 | 972 / 229 / 444 / 54 |
+| Normal s_cg16 | **5118.6** | 295 % | 5166.3 | 5251.9 | 5352.9 | 5202.0 | 5197.8 | 2104 / 12 / 1532 / 1471 |
+| cg_rtl row1 | **627.5** | 36 % | 590.2 | 759.9 | 678.6 | 601.0 | 575.5 | 433 / 114 / 51 / 29 |
+| cg_rtl row0 | **467.2** | 27 % | 417.9 | 537.4 | 517.8 | 428.3 | 403.3 | 342 / 39 / 51 / 34 |
+| cg_rtl row1nb | **400.9** | 23 % | 355.8 | 520.9 | 444.4 | 366.7 | 341.2 | 207 / 114 / 51 / 29 |
+| LP f50 | **512.4** | 30 % | 467.7 | 573.0 | 564.4 | 478.4 | 453.5 | 361 / 44 / 59 / 48 |
+| LP pg50 | **696.3** | 40 % | 601.0 | 707.7 | 815.3 | 614.1 | 587.6 | 490 / 57 / 59 / 90 |
+| cg2l per_unit | **712.6** | 41 % | 676.7 | 807.2 | 769.0 | 686.7 | 662.1 | 496 / 137 / 50 / 30 |
+| cg2l a0 | **302.0** | 17 % | 221.2 | 585.2 | 346.2 | 264.4 | 226.7 | 199 / 13 / 55 / 35 |
+| cg2l ad0 | **290.6** | 17 % | 219.0 | 503.4 | 335.3 | 247.5 | 216.2 | 191 / 10 / 55 / 34 |
+| cg2l ad0_nb | **178.4** | 10 % | 104.6 | 378.4 | 219.3 | 130.9 | 100.5 | 79 / 10 / 55 / 34 |
+| cg2l a | **285.9** | 17 % | 211.6 | 490.2 | 329.1 | 248.1 | 211.3 | 188 / 13 / 51 / 33 |
+| cg2l ad | **275.9** | 16 % | 214.1 | 428.7 | 316.5 | 238.2 | 206.0 | 184 / 10 / 51 / 30 |
+| cg2l ad_nb | **159.7** | 9 % | 96.2 | 295.4 | 196.2 | 117.7 | 86.8 | 68 / 10 / 51 / 30 |
+
+**Table B: physical design and timing** (OpenSTA on the routed netlist with SPEF, propagated clocks, recovery / removal checks on; TT = tt_025C_1v80, SS = ss_100C_1v60 with the TT SPEF, no derate; PCLK 20 ns).
+
+| Build | Area (µm²) | ICG | Clock buffers | Timing-repair buffers | Setup WNS TT (ns) | TNS TT | Hold WNS TT | Worst class TT | Setup WNS SS | TNS SS | reg→reg slack TT / SS | reg→reg fmax TT / SS (MHz) | reg→ICG slack SS | Latency TT min–max (ns) | Skew setup / hold TT |
+|---|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| Normal | 82076 | 136 | 504 | 704 | +0.162 | 0.000 | +0.104 | in2out | -2.78 | -76.4 | 13.60 / 7.98 | 156 / 83 | +7.41 | 1.01–1.32 | 1.20 / 0.55 |
+| Normal s_nocg | 90006 | 0 | 278 | 747 | +0.031 | 0.000 | +0.108 | in2out | -2.99 | -87.3 | 12.20 / 5.60 | 128 / 69 | – | 0.95–1.09 | 0.73 / -0.18 |
+| Normal s_cg1 | 82794 | 176 | 549 | 667 | +0.011 | 0.000 | +0.133 | in2out | -2.97 | -79.6 | 13.29 / 7.18 | 149 / 78 | +6.66 | 1.05–1.36 | 1.26 / 0.61 |
+| Normal s_cg16 | 88364 | 5 | 250 | 686 | +0.129 | 0.000 | +0.136 | in2out | -2.68 | -69.8 | 13.48 / 7.84 | 153 / 82 | +7.23 | 0.99–1.14 | 1.09 / 0.45 |
+| cg_rtl row1 | 86209 | 90 | 391 | 844 | +0.051 | 0.000 | +0.112 | in2out | -2.91 | -77.0 | 12.44 / 5.64 | 132 / 70 | +4.65 | 1.21–1.72 | 1.76 / 1.11 |
+| cg_rtl row0 | 90651 | 30 | 279 | 872 | +0.067 | 0.000 | +0.118 | in2out | -2.87 | -83.2 | 11.88 / 4.71 | 123 / 65 | +3.80 | 1.19–1.59 | 1.59 / 0.94 |
+| cg_rtl row1nb | 84973 | 90 | 345 | 778 | -0.004 | -0.004 | +0.107 | in2out | -2.96 | -77.0 | 12.56 / 5.87 | 134 / 71 | +4.47 | 0.57–1.45 | 1.48 / 0.83 |
+| LP f50 | 88754 | 185 | 536 | 748 | +0.051 | 0.000 | +0.058 | in2out | -3.65 | -281.4 | 11.31 / 3.16 | 115 / 59 | +2.65 | 1.45–1.89 | 1.95 / 1.30 |
+| LP pg50 | 99586 | 209 | 665 | 1060 | +0.019 | 0.000 | +0.204 | in2out | -8.82 | -524.7 | 16.56 / 14.08 | 290 / 169 | -1.73 | 2.15–4.02 | 3.18 / 2.53 |
+| cg2l per_unit | 86377 | 108 | 403 | 807 | +0.179 | 0.000 | +0.115 | in2out | -2.74 | -76.3 | 12.08 / 4.80 | 126 / 66 | +3.61 | 0.99–1.44 | 1.56 / 0.91 |
+| cg2l a0 | 92681 | 55 | 239 | 949 | +0.099 | 0.000 | +0.160 | in2out | -3.18 | -81.7 | 12.03 / 5.05 | 126 / 67 | -0.69 | 1.43–1.71 | 2.03 / 1.38 |
+| cg2l ad0 | 93764 | 58 | 252 | 1002 | +0.035 | 0.000 | +0.119 | in2out | -3.18 | -92.3 | 12.22 / 5.39 | 129 / 68 | +1.34 | 1.28–1.76 | 2.09 / 1.44 |
+| cg2l ad0_nb | 93451 | 58 | 217 | 1008 | +0.084 | 0.000 | +0.117 | in2out | -2.89 | -93.3 | 11.94 / 5.10 | 124 / 67 | +1.97 | 0.32–1.82 | 2.03 / 1.38 |
+| cg2l a | 86686 | 97 | 364 | 881 | +0.167 | 0.000 | +0.087 | in2out | -2.99 | -103.8 | 11.07 / 2.65 | 112 / 58 | -0.60 | 1.32–1.86 | 2.18 / 1.53 |
+| cg2l ad | 86360 | 99 | 365 | 840 | +0.074 | 0.000 | +0.136 | in2out | -3.07 | -82.8 | 11.98 / 4.92 | 125 / 66 | +1.03 | 1.28–1.58 | 1.90 / 1.25 |
+| cg2l ad_nb | 85831 | 99 | 334 | 829 | +0.140 | 0.000 | +0.107 | in2out | -2.92 | -83.6 | 11.38 / 3.84 | 116 / 62 | +1.22 | 0.30–1.58 | 1.89 / 1.24 |
+
+**Table C: clock-network parasitics** (routed; wire capacitance from the SPEF, pin capacitance from the TT liberty, routed length from the DEF; level 0 = nets that toggle every PCLK edge).
+
+| Build | L0 sinks | L0 buffers | L0 cap (fF): wire + pins | L0 routed length (µm) | Gated cap (fF) | Gated routed length (µm) | Total clock cap (fF) | Total length (µm) | Clock cap per flop (fF) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Normal | 208 FF + 136 ICG | 96 | 2915 (1602 + 1313) | 9549 | 7988 | 25248 | 10903 | 34797 | 7.5 |
+| Normal s_nocg | 1453 FF + 0 ICG | 278 | 7082 (3413 + 3669) | 21089 | 0 | 0 | 7082 | 21089 | 4.9 |
+| Normal s_cg1 | 157 FF + 176 ICG | 117 | 3057 (1650 + 1407) | 9584 | 8674 | 27748 | 11731 | 37332 | 8.1 |
+| Normal s_cg16 | 1360 FF + 5 ICG | 235 | 6524 (3166 + 3358) | 19594 | 495 | 1578 | 7019 | 21171 | 4.8 |
+| cg_rtl row1 | 6 FF + 90 ICG | 55 | 1342 (760 + 582) | 4448 | 8887 | 29613 | 10230 | 34061 | 7.2 |
+| cg_rtl row0 | 6 FF + 30 ICG | 48 | 957 (653 + 304) | 3818 | 6947 | 20844 | 7904 | 24662 | 5.5 |
+| cg_rtl row1nb | 6 FF + 90 ICG | 9 | 951 (529 + 421) | 3495 | 8918 | 29611 | 9869 | 33107 | 6.9 |
+| LP f50 | 10 FF + 32 ICG | 63 | 1009 (665 + 344) | 3915 | 9909 | 28653 | 10918 | 32568 | 7.5 |
+| LP pg50 | 11 FF + 22 ICG | 81 | 1019 (671 + 348) | 3629 | 24175 | 92726 | 25194 | 96354 | 16.9 |
+| cg2l per_unit | 6 FF + 108 ICG | 59 | 1546 (862 + 683) | 5069 | 8610 | 28169 | 10156 | 33238 | 7.1 |
+| cg2l a0 | 6 FF + 4 ICG | 30 | 389 (260 + 129) | 1651 | 8882 | 31549 | 9271 | 33200 | 6.5 |
+| cg2l ad0 | 6 FF + 5 ICG | 32 | 386 (254 + 132) | 1562 | 9026 | 31337 | 9412 | 32899 | 6.6 |
+| cg2l ad0_nb | 6 FF + 5 ICG | 3 | 235 (190 + 45) | 1161 | 9033 | 31480 | 9267 | 32642 | 6.5 |
+| cg2l a | 6 FF + 4 ICG | 36 | 397 (269 + 129) | 1664 | 10140 | 34220 | 10538 | 35884 | 7.4 |
+| cg2l ad | 6 FF + 5 ICG | 30 | 366 (237 + 129) | 1420 | 10481 | 36175 | 10848 | 37595 | 7.6 |
+| cg2l ad_nb | 6 FF + 5 ICG | 3 | 198 (154 + 44) | 1082 | 10377 | 35946 | 10575 | 37028 | 7.4 |
+
+**How to read the tables:**
+- **Power ranking** is the same on both testbenches: cg2l with balancing off < cg2l < cg_rtl row1nb < row0 < LP f50 < {row1, LP pg50} < cg2l per_unit ≪ Normal. Only row1 and LP pg50 swap. `tb_power` has no long idle stretch and only two short clock stops, so every build draws 1.4–2.1× its `tb_real` power; the builds whose power is mostly idle clock (two-level, balancing off) rise most.
+- **Normal s_nocg and s_cg16** show what gating does to a functional RTL: without gates (or with a 16-flop threshold) the clock and the enable muxes cost about 3× Normal on both testbenches.
+- **The free-running (L0) capacitance predicts the running-idle power.**
+  - Normal 2915 fF → row1 1342 → row1nb 951 → cg2l ad 366 → ad_nb 198 fF.
+  - The gated capacitance is 7–10 pF in every gated build; it costs only its duty.
+- **LP pg50** carries 24 pF of gated clock capacitance and 96 mm of clock wire: the three power domains spread the floorplan (§5).
+- **Clock capacitance per flop:** 4.8–5.5 fF in builds with few gates (s_nocg, s_cg16, row0), 6.5–8.1 fF in finely gated ones (LP pg50: 16.9 fF). Fine gating costs capacitance, but behind closed gates.
+- **Timing.**
+  - TT setup WNS is set by the IO path PADDR → PRDATA in every build (+0.01 to +0.18 ns; row1nb −4 ps).
+  - At SS every build fails that path by 2.7–3.7 ns (LP pg50 −8.8 ns): an SDC artefact (§16).
+  - The internal margin is reg→reg slack at SS: 2.65–8.0 ns, i.e. reg→reg fmax at SS 58–83 MHz (LP pg50 169 MHz, its critical internal paths being in the always-on part).
+
+---
+
+## 13. Cost model of a gated clock network
 
 Fitted on the routed I2C builds (Normal and row0, checked on row1 within 5 %) and consistent with PicoRV32. Values are at 50 MHz, sky130hd TT; scale with f · C · V².
 
@@ -1246,6 +1482,10 @@ P_clock ≈ 266 + 3.35 · N_ICG,free + 4.45 · N_FF,ungated + P_delay + Σ_g d_g
 | row0 | 410 | 410 (fit) |
 | row1 | 582 | 611 (+5 %) |
 
+**Gated sub-tree, fitted with wire length** (Study I, 13 active gates of row1, R² = 0.998): P_sub(d) = d · (2.26 · n_flops + 0.070 · MST_µm + 13.5) µW, MST = rectilinear spanning tree of the gate and its flops. The routed clock wire is 0.22 fF per µm of MST.
+
+**Measured clock parasitics** (§12, table C): a flop clock pin is ≈ 1.8 fF, a routed clock net ≈ 0.17 fF/µm. Per clocked flop, the whole network is 4.8–8.1 fF (LP pg50 16.9 fF). Only the free-running part (level 0) toggles every edge: 0.20 pF (cg2l ad_nb) to 7.1 pF (Normal s_nocg).
+
 **Consequences:**
 - A free-running gate costs about as much as an ungated flop pin plus its tree share, so a gate must stop several flops or other gates.
 - Delay buffers on the free-running tree are pure cost.
@@ -1253,9 +1493,9 @@ P_clock ≈ 266 + 3.35 · N_ICG,free + 4.45 · N_FF,ungated + P_delay + Σ_g d_g
 
 ---
 
-## 12. Design method
+## 14. Design method
 
-### 12.1 Principles
+### 14.1 Principles
 
 1. **In a low-speed control IP, dynamic power is clock power** (97.5 % in Normal I2C). Fix the clock network before anything else.
 2. **The tool gates only what the RTL states.** One gate per distinct hold condition; no enable is created for a register written every cycle. Tool options (`-num_stages`, root gating, thresholds) act only on existing enables.
@@ -1266,8 +1506,9 @@ P_clock ≈ 266 + 3.35 · N_ICG,free + 4.45 · N_FF,ungated + P_delay + Σ_g d_g
 4. **Behind the gates, make every clock edge useful:** efficiency, i.e. flops changed / flops clocked, close to 100 %.
 5. **Let the SoC stop the clock** while the IP waits. It is the largest single step in real use.
 6. **Design the gating tree and the CTS setting together.** CTS latency balancing decides whether gating levels pay off.
+7. **Build the tree from data:** measured enable activity (which registers are idle in the same cycles) and placement (which are close). Keep the free-running part to a handful of sinks: it is the only part that costs every cycle (Study I: 11 sinks, 0.20–0.37 pF).
 
-### 12.2 Criteria (50 MHz, sky130hd; scale with f · C · V²)
+### 14.2 Criteria (50 MHz, sky130hd; scale with f · C · V²)
 
 **(a) Gate a group of n flops of duty d:**
 
@@ -1310,8 +1551,16 @@ Measured break-even for PicoRV32: f ≈ 13 % with balancing on, **0 with balanci
 - Prefer side-by-side parents to chains: 5 levels cost 222 delay / 425 hold buffers, against 98 / 255 at 3.
 - **Default: SoC clock stop + block level + leaf level.** Add a third level only for a large array behind a rare write (register file: k = 36, d ≈ 0.1).
 - With balancing off, deeper trees pay in power (PicoRV32: 3 levels −6.6 % vs 1) at a cost in timing (SS setup −2.47 vs −0.65 ns).
+- I2C (Study I): 2 levels vs 1 with the same units: −67 % (balancing on); balancing off takes the two-level tree a further −53 % (ad_nb -85 % vs per_unit).
 
-### 12.3 RTL coding rules
+**(f) Placement in the grouping.**
+- Wire behind a gate costs d · 0.070 µW per µm of spanning tree. It matters only for gates open more than ≈ 1 % of the cycles, and for the parents, whose spread sets skew and reg→ICG margin.
+- Merge far-apart registers only if they are idle together almost always.
+- Measured (Study I): activity + placement vs activity only: −1 to −4 % power, +2.3 ns reg→reg slack at SS.
+
+**(g) Non-exact registers** (storage rows, write-merge words): give them their own leaf under a parent rather than a shared leaf with a hold mux. Behind a closed parent the extra gate is free (8.8 nW leakage); a shared leaf costs a mux per bit (Study I: 656 enable flops, +6.5k µm²).
+
+### 14.3 RTL coding rules
 
 **A. Clock-gating structure:**
 
@@ -1343,26 +1592,29 @@ Measured break-even for PicoRV32: f ≈ 13 % with balancing on, **0 with balanci
 | 14 | **Support a SoC clock stop** (Q-Channel / LPI): exact quiescence detection, `QACTIVE` without PCLK, wake on bus START. | −73 to −76 % |
 | 15 | **Reduce data-path toggling last:** operand isolation, shared comparators, low-toggle FSM encodings. | logic is 1–3 % of power |
 | 16 | **Power gating only where leakage matters.** | +21 to +36 % here |
+| 17 | **Units with exported enables, tree in one generated module.** Each register block exports its exact enable and takes a clock port; a generated `cg_tree` holds every gate (ICG wrapper cell), so the tree can be re-clustered without touching the RTL. | Study I: 5 trees from one RTL |
 
-### 12.4 Procedure for a new low-speed IP
+### 14.4 Procedure for a new low-speed IP
 
 | Step | Action | Check |
 |---|---|---|
 | 0 | **SoC clock stop** for the whole IP (level 0) | use case with the clock stopped between activities |
 | 1 | **Leaf RTL coding**, rules 1–12 | after synthesis: ungated flops = synchronisers. After simulation: efficiency ≈ 100 %. |
-| 2 | **Leaf grouping** by update event, each group ≤ the gate fan-out limit, criteria (a), (b) | no 1-bit gates; no gate replication |
-| 3 | **Block gates** where many leaves share a rare superset condition (configuration write, FIFO push, controller / target busy, core active), criteria (c), (d), ≤ F children per parent, side by side. RTL wrapper, or a named shared enable term for DC `-num_stages`. | free-running sinks (I2C proposal: 96 → 27) |
+| 2 | **Leaf grouping** by update event, each group ≤ the gate fan-out limit, criteria (a), (b), (f), (g) | no 1-bit gates; no gate replication; no hold mux for non-exact registers |
+| 3 | **Block gates** where many leaves share a rare superset condition (configuration write, FIFO push, controller / target busy, core active), criteria (c), (d), ≤ F children per parent, side by side. RTL wrapper, or a named shared enable term for DC `-num_stages`. | free-running sinks (I2C: 96 → 11 measured) |
+| 2–3 with data | **Cluster from measurement** (Study I): record the unit enables in RTL simulation over the mission profile **and** a functional test (pooled, against over-fitting), take flop positions from a trial placement, cluster leaves and parents with the cost of §13 + wire, refine, generate the tree, re-run the exactness assertions | model and measured power agree on the ranking; free-running L0 capacitance (`clk_parasitics.py`) |
 | 4 | **Depth:** stop at two levels unless (c) holds for a third | delay and hold buffers after CTS |
 | 5 | **CTS:** no balancing across gating levels, or a relaxed target, when the §9.5 conditions hold; no dummy loads; small clock buffers | delay buffers ≈ 0; setup at SS ≥ gating spread + margin; hold at FF met |
 | 6 | **Verify and measure:** one assertion per gate; lockstep or equivalence with the reference; post-route power with real activity on a mission profile | synthesis-level / vectorless power misses the tree and the duties |
 
-### 12.5 Rules for parent enables
+### 14.5 Rules for parent enables
 
 - **Every child enable implies the parent enable.** Keep the full condition in the child, so the function does not depend on the parent.
 - **Make the parent enable early:** registered, or a shallow decode (FSM state, APB address decode, FIFO flag). The parent ICG is near the root, and with balancing off it clocks before the flops that compute its enable.
 - **A parent must be closed for long stretches.** Its value is (1 − d_p) over the mission profile, not over a functional test.
+- **A wide OR is a slow parent enable.** In Study I the parent enables OR up to 68 unit enables: reg→ICG slack at SS falls to +1.0 ns, and to −0.6 ns when the parent is spread over the die (activity-only grouping). Register the parent enable (one cycle early, §15 deterministic gating) or OR fewer, registered block-level terms.
 
-### 12.6 Review checklist
+### 14.6 Review checklist
 
 | # | Question | How to check |
 |---|---|---|
@@ -1376,9 +1628,11 @@ Measured break-even for PicoRV32: f ≈ 13 % with balancing on, **0 with balanci
 | 8 | Shared bus inputs isolated? | "bus busy for another slave" phase |
 | 9 | Measured on a realistic mission profile? | `tb_real`-style stimulus |
 | 10 | Delay buffers on the free-running tree after CTS? | `clock_tree.py`, `delaybuf_topo.py` |
-| 11 | Setup at SS covers the gating spread; hold at FF met? | `gating_check_slack.tcl` |
+| 11 | Setup at SS covers the gating spread; hold at FF met? | `gating_check_slack.tcl`, `timing_sta.tcl` (reg→ICG class) |
+| 12 | How much clock capacitance toggles every cycle? | `clk_parasitics.py`: level-0 sinks and capacitance (Study I: 11 sinks, 0.20–0.37 pF) |
+| 13 | Any non-exact register sharing a gate (hold mux / enable flop)? | `edfxtp` / mux count after synthesis; `CG_HOLD` |
 
-### 12.7 Tool options and what they do
+### 14.7 Tool options and what they do
 
 | Option | Effect |
 |---|---|
@@ -1390,37 +1644,38 @@ Measured break-even for PicoRV32: f ≈ 13 % with balancing on, **0 with balanci
 | CTS latency balancing | Off or relaxed for low-speed IPs (Study G). |
 | ABC area mode, OpenROAD power recovery | Act on logic, already small. |
 
-### 12.8 Best measured configurations
+### 14.8 Best measured configurations
 
 | | I2C | PicoRV32 |
 |---|---|---|
-| RTL | cg_rtl (exact enables, groups by update event) | cg (exact enables + core gate + register-file gate) |
-| Gating levels | 1 (tool) | 3 |
+| RTL | cg2l (cg_rtl split into 108 exact-enable units + generated two-level `cg_tree`) | cg (exact enables + core gate + register-file gate) |
+| Gating levels | 2 (RTL tree, Study I) | 3 |
 | CTS | balancing off | balancing off |
-| Result vs reference | row1nb: 21 % of Normal in idle, 24 % in transfer | 34 % over the program, 8.7 % in sleep |
-| Cost | +3.5 % area vs Normal; I2C IO path 4 ps negative (§14) | +0.4 % area; reg-to-reg fmax at SS 79 → 66 MHz |
+| Result vs reference | ad_nb: 6.1 % of Normal on `tb_real`, 9 % on `tb_power` (one level, row1nb: 21 % / 23 %) | 34 % over the program, 8.7 % in sleep |
+| Cost | +4.6 % area vs Normal (row1: +5.0 %); reg→ICG slack at SS +1.2 ns | +0.4 % area; reg-to-reg fmax at SS 79 → 66 MHz |
 | Lower-risk alternative | row1 or row0 with balancing on | cgnc_nb: 36 % of upstream, SS fmax 79 MHz |
-| Not run yet | two-level tree of §10 (≈ 350 µW idle with balancing on, *estimate*) | partial balancing |
+| Two-level, measured | cg2l ad_nb (Study I): RTL tree from activity + placement, balancing off | – |
+| Not run yet | partial balancing | partial balancing |
 
 ---
 
-## 13. Published work
+## 15. Published work
 
 | Work | Contribution | Used in |
 |---|---|---|
-| M. Donno, A. Ivaldi, L. Benini, E. Macii, *Clock-tree power optimization based on RTL clock-gating*, DAC 2003 ([PDF](https://websrv.cecs.uci.edu/~papers/compendium94-03/papers/2003/dac03/pdffiles/36_1.pdf)) | RTL gating conditions drive clock-tree construction; up to 75 % more clock-tree saving than gating at module inputs; uncontrolled gating can increase clock power | gating structure decided at RTL (§12.4 steps 1–3) |
+| M. Donno, A. Ivaldi, L. Benini, E. Macii, *Clock-tree power optimization based on RTL clock-gating*, DAC 2003 ([PDF](https://websrv.cecs.uci.edu/~papers/compendium94-03/papers/2003/dac03/pdffiles/36_1.pdf)) | RTL gating conditions drive clock-tree construction; up to 75 % more clock-tree saving than gating at module inputs; uncontrolled gating can increase clock power | gating structure decided at RTL (§14.4 steps 1–3) |
 | M. Donno, E. Macii, L. Mazzoni, *Power-aware clock tree planning* (LPClock), ISPD 2004 ([PDF](https://cs.york.ac.uk/rts/docs/SIGDA-Compendium-1994-2004/papers/2004/ispd04/pdffiles/p138.pdf)) | gating conditions from observability don't-cares | rule 10: stop unobserved counters |
 | J. Oh, M. Pedram, *Gated clock routing for low-power microprocessor design*, IEEE TCAD 20(6), 2001 ([PDF](https://coldflux.usc.edu/~massoud/Papers/gcr-journal.pdf)) | gates at internal tree nodes from module activity; cost of the gate-control network | block gates; k ≫ 1 |
 | A. H. Farrahi et al., *Activity-driven clock design*, IEEE TCAD 2001 ([record](https://research.ibm.com/publications/activity-driven-clock-design)); W.-C. Chen, S.-M. Kang, ISLPED 2002 ([PDF](https://www.cecs.uci.edu/~papers/compendium94-03/papers/2002/islped02/pdffiles/p4_6.pdf)) | sinks with similar activity share sub-trees | grouping by update event |
 | S. Wimer, I. Koren, *The optimal fan-out of clock network for power minimization by adaptive gating*, IEEE TVLSI 20(10), 2012 ([PDF](https://www.eng.biu.ac.il/~wimers/files/journals/18-Adaptive-Clock-Gating.pdf)) | gater fan-out maximising net saving from toggle probabilities | criteria (a), (b) |
 | S. Wimer, I. Koren, *Design flow for flip-flop grouping in data-driven clock gating*, IEEE TVLSI 22(4), 2014 ([PDF](https://www.eng.biu.ac.il/~wimers/files/journals/20-Optimal-FF-Grouping.pdf)); S. Wimer, NP-hardness of FF grouping ([PDF](https://www.eng.biu.ac.il/~wimers/files/journals/21-NP-hardness-FF-Grouping.pdf)) | XOR (D ≠ Q) gating; grouping by toggle correlation and placement; NP-hard | rule 9 (`if (nxt != q)`); designer knowledge beats generic grouping |
 | R. Fraer, G. Kamhi, M. K. Mhameed, *A new paradigm for synthesis and propagation of clock gating conditions*, DAC 2008 ([DOI](https://www.doi.org/10.1145/1391469.1391638)) | stability / observability conditions propagated through the design; 14–55 % of clock power | deriving exact enables |
-| H. Li, S. Bhunia, Y. Chen, T. N. Vijaykumar, K. Roy, *Deterministic clock gating*, HPCA 2003 | enables known a cycle early from pipeline state | early parent enables (§12.5) |
+| H. Li, S. Bhunia, Y. Chen, T. N. Vijaykumar, K. Roy, *Deterministic clock gating*, HPCA 2003 | enables known a cycle early from pipeline state | early parent enables (§14.5) |
 | J. P. Fishburn, *Clock skew optimization*, IEEE Trans. Computers 39(7), 1990 | skew per launch/capture pair as a timing resource | §9.4 item 4 |
 | Skew-bounded clock-tree resynthesis, UT Austin ([PDF](https://www.cerc.utexas.edu/utda/publications/C172.pdf)) | relaxing the skew bound reduces clock capacitance | §9.5 |
 | Multiple-mesh clock network with module-level gating, Springer 2015 ([link](https://link.springer.com/chapter/10.1007/978-3-319-25279-7_3)) | module-level gating −16.2 % clock power at a larger skew | block gates trade skew for power |
 | US 8 434 047 *Multi-level clock gating circuitry transformation* ([link](https://patents.google.com/patent/US8434047B1/en)); US 7 882 461 *Method for optimized automatic clock gating*; US 9 823 688 *Level balanced clock tree* | factor shared enable sub-functions into upstream gates; balance gate levels per path | what `-num_stages` automates; level balancing is what costs power in Study G |
-| SNUG 2000, RTL clock gating of a microcontroller peripheral ([PDF](https://eng.auburn.edu/~agrawvd/COURSE/E6270_Fall07/PROJECT/LUO/snug2000.pdf)); Siemens / AMD clock-gating efficiency ([link](https://resources.sw.siemens.com/en-US/white-paper-overview-of-automatic-sequential-clock-gating)); [SemiEngineering](https://semiengineering.com/utilizing-clock-gating-efficiency-to-reduce-power-in-rtl-designs) | groups sharing an enable term; gating *efficiency* rather than "% of flops gated" as the metric (≈ 20 % dynamic power on a tuned AMD core) | §3.6, §12.4 step 6 |
+| SNUG 2000, RTL clock gating of a microcontroller peripheral ([PDF](https://eng.auburn.edu/~agrawvd/COURSE/E6270_Fall07/PROJECT/LUO/snug2000.pdf)); Siemens / AMD clock-gating efficiency ([link](https://resources.sw.siemens.com/en-US/white-paper-overview-of-automatic-sequential-clock-gating)); [SemiEngineering](https://semiengineering.com/utilizing-clock-gating-efficiency-to-reduce-power-in-rtl-designs) | groups sharing an enable term; gating *efficiency* rather than "% of flops gated" as the metric (≈ 20 % dynamic power on a tuned AMD core) | §3.6, §14.4 step 6 |
 | Arm AMBA Low Power Interface (Q-Channel, P-Channel), IHI 0068 ([PDF](https://documentation-service.arm.com/static/5f915e69f86e16515cdc3b3e)) | standard clock-quiescence handshake | rule 14 |
 
 **What the literature gives.** Tool-side algorithms: grouping, activity-driven tree construction, condition propagation, useful skew.
@@ -1433,7 +1688,7 @@ Bibliographic data and abstracts were checked; the full texts were not reviewed.
 
 ---
 
-## 14. Limits and open items
+## 16. Limits and open items
 
 **Measurement conditions:**
 - one library (sky130hd);
@@ -1448,8 +1703,13 @@ Bibliographic data and abstracts were checked; the full texts were not reviewed.
 - One build per IP and depth was measured.
 - The I2C combinational IO path PADDR → PRDATA ends 4 ps negative at TT with balancing off, and is negative at SS in both I2C builds. It is an artefact of the stand-alone SDC (input delay 8 ns, clock delay 0), not of the clock tree.
 
+**Study I:**
+- The activity used for clustering includes the testbenches used for evaluation (pooled `tb_real` + `tb_power`); the ranking holds on both, but a third, unseen profile was not run.
+- Placement from the one-level build: the two-level builds place differently.
+- Cost model fitted on row1 (balancing on); the root trunk is not modelled per sink.
+- One tree per variant; the refinement exceeded the parent fan-out limit chosen (32 leaves).
+
 **Not implemented:**
-- the I2C two-level tree of Study H;
 - the FIFO-push parent of Study D;
 - partial CTS balancing.
 
@@ -1459,9 +1719,9 @@ Bibliographic data and abstracts were checked; the full texts were not reviewed.
 
 ---
 
-## 15. Files, reproduction and tool notes
+## 17. Files, reproduction and tool notes
 
-### 15.1 Source notes and data
+### 17.1 Source notes and data
 
 | Path | Content |
 |---|---|
@@ -1471,21 +1731,35 @@ Bibliographic data and abstracts were checked; the full texts were not reviewed.
 | `latency_balancing.svg/.png`, `scripts/draw_latency_balancing.py` | figure of §9 |
 | `scripts/clock_latency_levels.tcl` → `results/clock_latency_levels.txt` | latency by gating level |
 | `scripts/gating_check_slack.tcl` → `results/slack_by_class.txt`, `results/slack_by_class_corners.txt` | worst slack by path class, TT / SS / FF |
-| `results/power/` | I2C `tb_real` power per build (Normal, cg_rtl row0/row1, LP f50, LP pg50) |
+| `results/power/` | I2C `tb_real` power per build (all 50 MHz builds of §12) |
+| `results/power_tb_power/`, `scripts/sim_power_tbp.sh` | I2C `tb_power` power per build (§12) |
+| `scripts/timing_sta.tcl`, `scripts/timing_all.sh` → `results/timing/<build>_{TT,SS}.rpt` | OpenSTA timing: WNS / TNS, slack per path class, latency, skew (§12) |
+| `scripts/clk_parasitics.py` | clock-network parasitics by gating level: SPEF wire cap, liberty pin cap, DEF routed length (§12) |
+| `scripts/all_i2c_table.py` → `results/all_i2c_builds.md` | tables of §12 |
+| `../cg2l_i2c/` | Study I: `rtl/` (units, `cg_cell.sv`, `tree_<tag>/`), `sim/` (`cg_en_mon.sv`, `rtl_sim.do`), `scripts/` (`cg_cluster.py`, `gen_tree.py`, `cg_units.py`, `flop_pos.tcl`, `calib_subtree.py`, `calib_wire.py`, `clk_tree_stats.py`), `data/` (enable traces, flop positions, trees `tree_<tag>.{{json,md}}`), `pd/` (config, run scripts) |
 | `scripts/logic_attr/` → `results/logic_attr_sdf.md`, `results/logic_attr_zd.md` | §3.3.1, logic power of Normal vs cg_rtl row1 by RTL cause. `logic_sim.sh <dir> [sdf\|zd]` (Questa, Git Bash; VCD 0.7–13 GB per build), `logic_power.sh <dir>` (OpenSTA, WSL: `logic_inst_power.tcl` per phase, `logic_pin_activity.tcl` for uc1), `logic_attr.py <dir> [label] > report.md` (fan-in cone grouping from `6_final_pwr.v`) |
-| `../cg_vs_normal_power/` | Study A, B, D: `SUMMARY.md`, `README.md` (method), `NETLIST_STRUCTURE.md`, `GROUPING.md`, `CLOCK_NETWORK.md`, `GATING_TREE.md`, `ROOT_GATED_NORMAL.md`, `data/`, `scripts/` (`clock_structure.py`, `icg_duty.py`, `synth_cg_audit.py`, `group_activity.py`), `experiments/multilevel_yosys/` |
+| `../cg_vs_normal_power/` | collected copy of the whole study (`collect.sh`); Study A, B, D: `SUMMARY.md`, `README.md` (method), `NETLIST_STRUCTURE.md`, `GROUPING.md`, `CLOCK_NETWORK.md`, `GATING_TREE.md`, `ROOT_GATED_NORMAL.md`, `data/`, `scripts/` (`clock_structure.py`, `icg_duty.py`, `synth_cg_audit.py`, `group_activity.py`), `experiments/multilevel_yosys/` |
 | `../LP_I2C/pd/README.md` | Study C |
 | `../picorv32_cg/` | Study E, F: `README.md`, `rtl/{cg,cgnc,cg2}`, `scripts/make_variants.py`, `pd/sky130hd/config_{cg,cgnc,cgnc_nb,cg2,cg_nb}.mk`, `pd/scripts/run_queue.sh`, `sim/run_build_power.sh`, `data/cmp_power_depth.md`, `data/cmp_pd_depth.md`, `data/clock_power_<build>.txt`, `data/cg_iter1/` |
 | `../clock_depth_study/` | Study F, G, H: `README.md`, `I2C_TWO_LEVEL_FANOUT16.md`, `i2c_l1_gates.png`, `data/clock_power_i2c*.{md,log}`, `data/clock_power_picorv32.md`, `data/clock_tree_i2c_*.md`, `pd/config_i2c_row1_nb.mk`, `pd/results/row1nb/`, `scripts/clock_power_win.tcl`, `delaybuf_topo.py` |
 
-### 15.2 Reproduction (outline)
+### 17.2 Reproduction (outline)
 
 1. **PD:** ORFS in WSL, `FLOW_VARIANT=<build>` with the configs above. Run data under `~/pd_runs` (WSL `/tmp` is wiped).
 2. **Gate-level simulation:** Questa on Windows, SDF from OpenSTA, VCD of all cell ports (`vcd add -r -ports`).
 3. **Power:** OpenSTA `sta::instance_power` per window; clock groups from `clock_groups.py`; windowed clock power from `clock_power_win.tcl`.
-4. **Timing by class:** `gating_check_slack.tcl` with `LIB=` for the SS / FF corners.
+4. **Timing by class:** `gating_check_slack.tcl` with `LIB=` for the SS / FF corners; per build and corner `power_study/scripts/timing_all.sh <name>=<results dir>` (OpenSTA, `timing_sta.tcl`).
+5. **Study I (cg2l), in order:**
+   1. Unit activity: in `cg2l_i2c/sim/run_<x>/`, `vsim -c -do "set TREE per_unit; set TB tb_real; do ../rtl_sim.do"`, and the same with `TB tb_power`. Output: `cg_en.txt`.
+   2. Placement: `TREE=per_unit NCPU=16 pd/scripts/run_orfs.sh` (WSL), then `ODB=<3_5_place_dp.odb> OUT=data/flops_per_unit_place.txt openroad -no_init -exit scripts/flop_pos.tcl`.
+   3. Clustering: `python scripts/cg_cluster.py data/cg_en_tb_real.txt,data/cg_en_tb_power.txt data/flops_per_unit_place.txt data/tree_ad --tag ad --eval data/cg_en_tb_real.txt data/cg_en_tb_power.txt`. Options: `--b 0` for activity only, `--plain` for no refinement.
+   4. RTL generation: `python scripts/gen_tree.py data/tree_ad.json ad` writes `rtl/tree_ad/`.
+   5. Check: `rtl_sim.do` with `TREE ad`, `MON 0`, `tb_real` and `tb_power`. The exactness assertions are on.
+   6. Implementation: `FLOW_VARIANT=ad TREE=ad NCPU=16 pd/scripts/run_orfs.sh`, then `pd/scripts/sync_results.sh`. Add `CTS_NB=1` for balancing off.
+   7. Power: `power_study/scripts/sim_power.sh c2l_ad` (`tb_real`) and `sim_power_tbp.sh c2l_ad` (`tb_power`). Timing: `timing_all.sh`. Tables of §12: `python all_i2c_table.py > results/all_i2c_builds.md`.
+   8. Shell scripts edited on Windows must keep LF line endings: WSL bash rejects CRLF.
 
-### 15.3 Tool behaviour that matters
+### 17.3 Tool behaviour that matters
 
 | Tool | Behaviour |
 |---|---|
